@@ -391,7 +391,7 @@ function renderList(app){
                     .sort(f==='tum' ? (a,b) => (b.son||'').localeCompare(a.son||'') || (a.ad||'').localeCompare(b.ad||'','tr')
                                     : (a,b) => Math.abs(b.bak)-Math.abs(a.bak));
   const gun = S.sonYedek ? Math.floor((Date.now()-S.sonYedek)/86400000) : null;
-  const yedekUyari = S.hareketler.length > 0 && (gun===null || gun>=1);
+  const yedekUyari = S.hareketler.length > 0 && (gun===null || gun >= (S.ayarlar.defterKod ? 7 : 1));   // ortak defter açıkken haftada bir
   const yakinH = yaklasanHatirlaticilar();
   // kayıt koruma kartları
   const bos = !S.cariler.length && !S.hareketler.length;
@@ -457,7 +457,7 @@ function renderList(app){
       <div class="koru-kod num">${kodGoster(S.ayarlar.defterKod)}</div>
       <div class="koru-btn"><button class="btn sm" id="kr-gonder">Kodu kendime gönder</button><button class="btn sm ghost" id="kr-tamam">Kaydettim</button></div>
     </div>` : ''}
-    ${yedekUyari && !safariMi ? `<div class="warn"><span>${gun===null?'Henüz yedek almadınız.':'Bugünkü yedeği almadınız.'} Telefon kaybolursa kayıtlar gider.</span><button class="btn sm" id="quickBackup">Yedek al</button></div>` : ''}
+    ${yedekUyari && !safariMi ? `<div class="warn"><span>${gun===null?'Henüz yedek almadınız.':S.ayarlar.defterKod?'Bu haftanın yedeğini almadınız.':'Bugünkü yedeği almadınız.'} ${S.ayarlar.defterKod?'Yanlış silmeye karşı yedeği WhatsApp\'tan gönderin.':'Telefon kaybolursa kayıtlar gider.'}</span><button class="btn sm" id="quickBackup">Yedek al</button></div>` : ''}
     <section class="month">
       <div class="month-h">${ayAdi.charAt(0).toLocaleUpperCase('tr')+ayAdi.slice(1)} ayı</div>
       <div class="month-g">
@@ -503,7 +503,7 @@ function renderList(app){
     if (satir) { satir.classList.add('vurgu'); satir.scrollIntoView({block:'center'}); }
   });
   $('#menu').onclick = yedekSheet;
-  if ($('#quickBackup')) $('#quickBackup').onclick = () => yedekSheet();
+  if ($('#quickBackup')) $('#quickBackup').onclick = () => yedekAl(false);
   if ($('#kr-kod')) $('#kr-kod').onclick = () => ortakDefterSheet('katil');
   if ($('#kr-dosya')) $('#kr-dosya').onclick = () => yedekSheet();
   if ($('#kr-bulut')) $('#kr-bulut').onclick = () => ortakDefterSheet();
