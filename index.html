@@ -1696,7 +1696,20 @@ if (testVarMi()) { testSil(); save(); }
 render();
 bulutBaglan();
 otoOrtakDefter();
-if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
+// Güncelleme: uygulama her öne geldiğinde yeni sürüm aranır; gelince sayfa kendiliğinden yenilenir (açık form varsa beklenir)
+if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
+  const eskiVardi = !!navigator.serviceWorker.controller;
+  let yenileBekliyor = false;
+  const yenile = () => { if (document.querySelector('#sheetHost .sheet')) { yenileBekliyor = true; return; } location.reload(); };
+  navigator.serviceWorker.addEventListener('controllerchange', () => { if (eskiVardi) yenile(); });
+  navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => {
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState !== 'visible') return;
+      if (yenileBekliyor) return yenile();
+      reg.update().catch(()=>{});
+    });
+  }).catch(()=>{});
+}
 })();
 </script>
 </body>
