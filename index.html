@@ -8,26 +8,26 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cari">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#1f5f4a">
+<meta name="theme-color" content="#1e4f91">
 <link rel="manifest" href="manifest.webmanifest">
 <link rel="apple-touch-icon" href="icon-180.png">
 <link rel="icon" href="icon-192.png">
 <style>
 :root{
-  --bg:#f3f4f1; --card:#ffffff; --fg:#1d221f; --muted:#68716b; --line:#dfe2dc;
-  --accent:#1f5f4a; --accent-fg:#ffffff;
+  --bg:#f2f4f8; --card:#ffffff; --fg:#1b2230; --muted:#66707f; --line:#dde2ea;
+  --accent:#1e4f91; --accent-fg:#ffffff; --accent-bg:#e5eefb;
   --borc:#b3261e; --borc-bg:#fbe9e7; --alacak:#1b6e3c; --alacak-bg:#e3f2e8;
-  --on-solid:#ffffff; --shade:rgba(20,25,22,.45); --warn-bg:#fff4d6; --warn:#7a5600;
-  --hero:#1f5f4a; --hero-fg:#f4f8f5; --hero-borc:#ffb4a8; --hero-alacak:#8fd9ae;
+  --on-solid:#ffffff; --shade:rgba(18,24,36,.45); --warn-bg:#fff4d6; --warn:#7a5600;
+  --hero:#1e4f91; --hero-fg:#f3f7fd; --hero-borc:#ffb4a8; --hero-alacak:#8fd9ae;
   --f-body:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
   --f-num:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#121614; --card:#1b201d; --fg:#e8ebe7; --muted:#9aa39c; --line:#2c332f;
-  --accent:#5fbf98; --accent-fg:#0c1210;
+  --bg:#10141b; --card:#19202a; --fg:#e6ebf2; --muted:#98a3b3; --line:#29313d;
+  --accent:#7fb2f2; --accent-fg:#0b1220; --accent-bg:#1a2a44;
   --borc:#ff8a80; --borc-bg:#3a1f1d; --alacak:#7fd6a0; --alacak-bg:#173025;
-  --on-solid:#0c1210; --shade:rgba(0,0,0,.6); --hero:#17352b; --hero-fg:#e8f3ec; --warn-bg:#3a3018; --warn:#f3cf75; color-scheme:dark}}
+  --on-solid:#0b1220; --shade:rgba(0,0,0,.6); --hero:#16294a; --hero-fg:#e8effa; --warn-bg:#3a3018; --warn:#f3cf75; color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg)}
 body{font-family:var(--f-body);font-size:16px;-webkit-tap-highlight-color:transparent;padding-top:env(safe-area-inset-top,0px)}
@@ -84,7 +84,7 @@ input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);
 .cs-row{font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--card);color:var(--fg);border:0;border-top:1px solid var(--line);padding:13px 14px;cursor:pointer}
 .cs-row:first-child{border-top:0}
 .cs-row small{display:block;color:var(--muted);font-size:.8rem}
-.cs-yeni{font:inherit;font-weight:700;text-align:left;background:var(--alacak-bg);color:var(--accent);border:1px dashed var(--accent);border-radius:12px;padding:13px 14px;cursor:pointer}
+.cs-yeni{font:inherit;font-weight:700;text-align:left;background:var(--accent-bg);color:var(--accent);border:1px dashed var(--accent);border-radius:12px;padding:13px 14px;cursor:pointer}
 .sheet-bg{position:fixed;inset:0;background:var(--shade);z-index:20;display:flex;align-items:flex-end;justify-content:center}
 .sheet{background:var(--card);width:100%;max-width:640px;border-radius:18px 18px 0 0;padding:18px max(16px,env(safe-area-inset-right,0px)) calc(18px + env(safe-area-inset-bottom,0px)) max(16px,env(safe-area-inset-left,0px));display:flex;flex-direction:column;gap:12px;max-height:92vh;overflow:auto}
 .sheet label{display:flex;flex-direction:column;gap:5px;font-size:.85rem;color:var(--muted);font-weight:600}
@@ -136,7 +136,7 @@ input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);
 .bulut[data-d="gonderiyor"] i,.bulut[data-d="baglaniyor"] i{background:#f3cf75}
 .bulut[data-d="cevrimdisi"] i{background:#cfd8d3}
 .bulut[data-d="hata"] i{background:#ffb4a8}
-.ortak-btn{width:100%;font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--alacak-bg);color:var(--fg);border:1px solid var(--accent);border-radius:12px;padding:12px 14px;cursor:pointer}
+.ortak-btn{width:100%;font:inherit;display:flex;justify-content:space-between;align-items:center;gap:10px;text-align:left;background:var(--accent-bg);color:var(--fg);border:1px solid var(--accent);border-radius:12px;padding:12px 14px;cursor:pointer}
 .ortak-btn small{display:block;color:var(--muted);font-size:.8rem;margin-top:2px}
 .kod-kutu{background:var(--bg);border:1px dashed var(--accent);border-radius:12px;padding:12px 14px;text-align:center}
 .kod-kutu small{display:block;color:var(--muted);font-size:.75rem;letter-spacing:.06em;text-transform:uppercase}
@@ -248,7 +248,7 @@ input::-webkit-date-and-time-value{text-align:left}
 .h-iz{font-size:.82rem;color:var(--muted);background:var(--bg);border-radius:10px;padding:8px 10px;line-height:1.5}
 .linkbtn{font:inherit;font-weight:700;color:var(--accent);background:none;border:0;padding:4px 0 0;cursor:pointer}
 .iz{color:var(--muted);font-weight:600}
-.etiket{display:inline-block;font-size:.68rem;font-weight:700;color:var(--accent);background:var(--alacak-bg);border-radius:99px;padding:1px 7px;margin-left:4px;vertical-align:middle}
+.etiket{display:inline-block;font-size:.68rem;font-weight:700;color:var(--accent);background:var(--accent-bg);border-radius:99px;padding:1px 7px;margin-left:4px;vertical-align:middle}
 .r-list > div.uye,.r-list > div.g-row{flex-direction:column;align-items:stretch;gap:6px}
 .g-ust{display:flex;justify-content:space-between;gap:8px}
 .g-t{color:var(--muted);font-size:.78rem}
@@ -902,7 +902,7 @@ function pdfOlustur(sayfalar){ // sayfalar: [{bytes:Uint8Array, w, h}]
 
 async function ekstreSayfalari(c, rows){
   const W = 1240, H = 1754, M = 90, FONT = '-apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif';
-  const RENK = {ink:'#1d221f', muted:'#68716b', line:'#d9ddd6', accent:'#1f5f4a', borc:'#b3261e', alacak:'#1b6e3c', zebra:'#f4f6f2'};
+  const RENK = {ink:'#1b2230', muted:'#66707f', line:'#d9dfe8', accent:'#1e4f91', borc:'#b3261e', alacak:'#1b6e3c', zebra:'#f3f5f9'};
   const tuvaller = [];
   let cv, x, y;
   const f = (px, w='400') => `${w} ${px}px ${FONT}`;
