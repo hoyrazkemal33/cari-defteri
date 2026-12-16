@@ -916,6 +916,11 @@ async function ekstreSayfalari(c, rows){
     yaz('Borç', K.borc, y+34, {...o, hiza:'right'}); yaz('Alacak', K.alacak, y+34, {...o, hiza:'right'}); yaz('Bakiye', K.bakiye-14, y+34, {...o, hiza:'right'});
     y += 52;
   };
+  const bakiyeKutusu = son => {
+    x.fillStyle = son>0.004 ? '#fbe9e7' : son<-0.004 ? '#e3f2e8' : RENK.zebra; x.fillRect(M, y, W-2*M, 86);
+    yaz('Güncel bakiye', M+22, y+54, {font:f(28,'700')});
+    yaz(`${tl(Math.abs(son))} ₺  ${son>0.004?'(borçlu)':son<-0.004?'(alacaklı)':'(kapalı)'}`, W-M-22, y+56, {font:f(34,'800'), renk:son>0.004?RENK.borc:son<-0.004?RENK.alacak:RENK.ink, hiza:'right'});
+  };
   const yeniSayfa = ilk => {
     cv = document.createElement('canvas'); cv.width = W; cv.height = H; x = cv.getContext('2d');
     x.fillStyle = '#ffffff'; x.fillRect(0,0,W,H); tuvaller.push(cv);
@@ -937,9 +942,7 @@ async function ekstreSayfalari(c, rows){
       kutular.forEach(([b,v],i) => { const kx = M+i*(kw+16); x.fillStyle = RENK.zebra; x.fillRect(kx, y, kw, 90);
         yaz(b, kx+18, y+34, {font:f(20,'600'), renk:RENK.muted}); yaz(v+' ₺', kx+18, y+72, {font:f(28,'700')}); });
       y += 110;
-      x.fillStyle = son>0.004 ? '#fbe9e7' : son<-0.004 ? '#e3f2e8' : RENK.zebra; x.fillRect(M, y, W-2*M, 86);
-      yaz('Güncel bakiye', M+22, y+54, {font:f(28,'700')});
-      yaz(`${tl(Math.abs(son))} ₺  ${son>0.004?'(borçlu)':son<-0.004?'(alacaklı)':'(kapalı)'}`, W-M-22, y+56, {font:f(34,'800'), renk:son>0.004?RENK.borc:son<-0.004?RENK.alacak:RENK.ink, hiza:'right'});
+      bakiyeKutusu(son);
       y += 120;
     } else {
       yaz(`${c.ad} — Hesap ekstresi (devam)`, M, y+30, {font:f(26,'700'), renk:RENK.accent, max:W-2*M}); y += 60;
@@ -964,6 +967,11 @@ async function ekstreSayfalari(c, rows){
     y += satirH;
   });
   x.fillStyle = RENK.line; x.fillRect(M, y+4, W-2*M, 2);
+  // en alt satır: güncel bakiye
+  if (rows.length) {
+    if (y + 30 + 86 > H - 100) yeniSayfa(false);
+    y += 30; bakiyeKutusu(rows[rows.length-1].run); y += 86;
+  }
   // alt bilgi: sayfa numaraları
   tuvaller.forEach((tv, i) => { x = tv.getContext('2d');
     yaz('Cari Defteri ile hazırlanmıştır', M, H-60, {font:f(19), renk:RENK.muted});
