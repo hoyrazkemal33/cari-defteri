@@ -1416,6 +1416,7 @@ async function tasinmaIsle(v){
 // Yönetici: telefonu çıkarır, defteri yeni koda taşır. Hata olursa eski defter olduğu gibi kalır.
 async function telefonCikar(uyeId){
   const u = uyeBul(uyeId); if (!u) return {hata:'Telefon bulunamadı.'};
+  if (!sahipMi()) return {hata:'Telefonu yalnızca yönetici telefonu çıkarabilir.'};
   if (!BULUT.db || !BULUT.hazir || navigator.onLine === false) return {hata:'İnternet bağlantısı gerekli. Bağlanınca tekrar deneyin.'};
   otoYedekZorla();
   const eskiKod = kodTemiz(S.ayarlar.defterKod), yeni = yeniKod();
@@ -1777,9 +1778,9 @@ function yonetimSheet(){
       <div class="r-list">${S.uyeler.map(u => `<div class="uye">
         <span><b>${esc(u.ad||'Telefon')}</b>${u.id===ben ? ' <small class="etiket">bu telefon</small>' : ''}${u.id===y.sahip ? ' <small class="etiket">yönetici</small>' : ''}</span>
         ${u.id===y.sahip ? '<small>Tam yetki</small>' : `<div class="seg3 yetki" data-u="${esc(u.id)}">${Object.entries(YETKI_AD).map(([k,v]) => `<button type="button" data-v="${k}" class="${(u.yetki||'giris')===k?'on':''}">${v}</button>`).join('')}</div>`}
-        ${u.id!==ben && u.id!==y.sahip && sifreVar ? `<button type="button" class="btn ghost sm uye-cikar" data-u="${esc(u.id)}" style="color:var(--borc,#b3261e)">Bu telefonu defterden çıkar</button>` : ''}
+        ${u.id!==ben && u.id!==y.sahip && sifreVar && sahipMi() ? `<button type="button" class="btn ghost sm uye-cikar" data-u="${esc(u.id)}" style="color:var(--borc,#b3261e)">Bu telefonu defterden çıkar</button>` : ''}
       </div>`).join('') || '<div class="empty" style="padding:14px">Henüz telefon yok.</div>'}</div>
-      <p style="font-size:.8rem"><b>Tam yetki:</b> her şeyi yapar · <b>Kayıt girer:</b> yeni kayıt ekler, değiştiremez ve silemez · <b>Sadece bakar:</b> yalnızca görür.${sifreVar ? '' : ' Yetki vermek için önce şifre belirleyin.'}</p>` : ''}
+      <p style="font-size:.8rem">${sahipMi() ? '' : 'Telefon çıkarmayı yalnızca yönetici telefonu yapabilir. '}<b>Tam yetki:</b> her şeyi yapar · <b>Kayıt girer:</b> yeni kayıt ekler, değiştiremez ve silemez · <b>Sadece bakar:</b> yalnızca görür.${sifreVar ? '' : ' Yetki vermek için önce şifre belirleyin.'}</p>` : ''}
 
     <button class="btn ghost" id="y-gecmis">Değişiklik geçmişi (${S.gecmis.length})</button>
     <div class="err" id="f-err"></div>
@@ -1834,8 +1835,9 @@ function yonetimSheet(){
     if ($('#y-kac')) $('#y-kac').onclick = () => sifreSor(err, 'Kapanışı kaldırmak için şifrenizi girin.', () => kapanisYap(''));
     document.querySelectorAll('.uye-cikar').forEach(b => b.onclick = () => {
       const u = uyeBul(b.dataset.u); if (!u) return;
+      if (!sahipMi()) { err.textContent = 'Telefonu yalnızca yönetici telefonu çıkarabilir.'; return; }
       const ac = () => cikarSheet(u);
-      if (yetkim() === 'tam' && (sahipMi() || kilitAcik())) return ac();
+      if (kilitAcik()) return ac();
       sifreSor(err, 'Telefon çıkarmak için yönetici şifresini girin.', ac);
     });
     document.querySelectorAll('.yetki button').forEach(b => b.onclick = () => {
