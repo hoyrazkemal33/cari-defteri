@@ -291,7 +291,7 @@ const S = { cariler:[], hareketler:[], urunler:[], hatirlaticilar:[], ayarlar:{}
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const tl = n => { const v = Math.round(Math.abs(n)*100)/100; return (n < -0.004 ? '-' : '') + v.toLocaleString('tr-TR',{minimumFractionDigits:2,maximumFractionDigits:2}); };
-const parseTL = s => { s = String(s).trim().replace(/\s|₺/g,''); if (!s) return NaN; if (s.includes(',')) s = s.replace(/\./g,'').replace(',','.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,''); return Number(s); };
+const parseTL = s => { s = String(s).trim().replace(/\s|₺|TL/gi,''); if (!s) return NaN; if (s.includes(',') && s.includes('.') && s.lastIndexOf('.') > s.lastIndexOf(',')) s = s.replace(/,/g,''); else if (s.includes(',')) s = s.replace(/\./g,'').replace(',','.'); else if (/^\d{1,3}(\.\d{3})+$/.test(s)) s = s.replace(/\./g,''); return Number(s); };
 const today = () => { const d = new Date(); return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
 const trDate = iso => iso ? iso.split('-').reverse().join('.') : '';
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2,8);
@@ -572,8 +572,8 @@ function renderDetail(app){
     </div>`;
   $('#back').onclick = () => { S.view='list'; render(); };
   $('#edit').onclick = () => cariSheet(c);
-  $('#share').onclick = () => ekstreGonder(c, withRun);
-  $('#pdf').onclick = () => ekstrePdf(c, withRun);
+  $('#share').onclick = () => ekstreSheet(c, withRun, 'yazi');
+  $('#pdf').onclick = () => ekstreSheet(c, withRun, 'pdf');
   app.querySelectorAll('[data-h]').forEach(b => b.onclick = () => hareketSheet(c.id, S.hareketler.find(h=>h.id===b.dataset.h)));
   islemBar(c.id);
 }
@@ -604,9 +604,25 @@ function cariSecSheet(t, q){
       || `<div class="empty" style="padding:14px">${S.cariler.length ? 'Bulunamadı. Yukarıdan yeni cari ekleyin.' : 'Henüz cari yok. Yukarıya adını yazın, yeni cari olarak ekleyin.'}</div>`}</div>
     <div class="actions"><button class="btn ghost" id="f-cancel">Vazgeç</button></div>`, close => {
     const inp = $('#cs-q');
-    inp.oninput = e => { const v = e.target.value, pos = e.target.selectionStart; cariSecSheet(t, v); const n = $('#cs-q'); n.focus(); n.setSelectionRange(pos,pos); };
-    document.querySelectorAll('.cs-row').forEach(b => b.onclick = () => hareketSheet(b.dataset.c, null, t));
-    if ($('#cs-yeni')) $('#cs-yeni').onclick = () => hareketSheet(null, null, t, q.trim());
+    const bagla = () => {
+      document.querySelectorAll('.cs-row').forEach(b => b.onclick = () => hareketSheet(b.dataset.c, null, t));
+      if ($('#cs-yeni')) $('#cs-yeni').onclick = () => hareketSheet(null, null, t, $('#cs-q').value.trim());
+    };
+    // Yazarken sadece liste yenilenir; pencere ve klavye yerinde kalır
+    inp.oninput = e => {
+      const v = e.target.value, nv = v.toLocaleLowerCase('tr').trim();
+      const l = S.cariler.map(c => ({...c, ...bakiye(c.id)}))
+        .filter(c => !nv || (c.ad||'').toLocaleLowerCase('tr').includes(nv) || (c.telefon||'').includes(nv))
+        .sort((a,b) => (b.son||'').localeCompare(a.son||'') || (a.ad||'').localeCompare(b.ad||'','tr'));
+      const yeniGoster = v.trim() && !l.some(c => normAd(c.ad)===normAd(v));
+      let yb = $('#cs-yeni');
+      if (yeniGoster) { if (!yb) { inp.insertAdjacentHTML('afterend', '<button class="cs-yeni" id="cs-yeni"></button>'); yb = $('#cs-yeni'); } yb.textContent = `+ “${v.trim()}” adında yeni cari ekle`; }
+      else if (yb) yb.remove();
+      $('.cs-list').innerHTML = l.map(c => { const [cls]=durum(c.bak); return `<button class="cs-row" data-c="${esc(c.id)}"><span><b>${esc(c.ad)}</b>${c.telefon?`<small>${esc(c.telefon)}</small>`:''}</span><span class="num ${cls==='borc'?'c-borc':cls==='alacak'?'c-alacak':''}">${tl(Math.abs(c.bak))} ₺</span></button>`; }).join('')
+        || `<div class="empty" style="padding:14px">${S.cariler.length ? 'Bulunamadı. Yukarıdan yeni cari ekleyin.' : 'Henüz cari yok. Yukarıya adını yazın, yeni cari olarak ekleyin.'}</div>`;
+      bagla();
+    };
+    bagla();
     $('#f-cancel').onclick = close;
   });
 }
@@ -677,7 +693,8 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
     : `<button class="alacak" data-t="T">Tahsilat<br><small style="font-weight:500">para aldınız</small></button><button class="borc" data-t="O">Ödeme<br><small style="font-weight:500">para verdiniz</small></button>`;
   sheet(`
     <h2>${h ? 'Hareketi düzenle' : TUR[t].ad}</h2>
-    <div class="h-cari">${esc(yeniCariAd ? yeniCariAd + ' (yeni cari)' : (S.cariler.find(c=>c.id===cariId)||{}).ad||'')}</div>
+    ${h ? `<label>Cari<select id="f-cari">${S.cariler.slice().sort((a,b)=>(a.ad||'').localeCompare(b.ad||'','tr')).map(c=>`<option value="${esc(c.id)}" ${c.id===cariId?'selected':''}>${esc(c.ad)}</option>`).join('')}</select></label>`
+        : `<div class="h-cari">${esc(yeniCariAd ? yeniCariAd + ' (yeni cari)' : (S.cariler.find(c=>c.id===cariId)||{}).ad||'')}</div>`}
     ${h ? hIzDetay(h) : ''}
     <div class="seg">${segHtml}</div>
     ${grup==='mal' ? `
@@ -794,6 +811,7 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
         body = { cariId, tur:t, tutar:Math.round(tutar*100)/100, aciklama:$('#f-acik').value.trim(), tarih, odeme };
         if (h) delete h.kalemler;
       }
+      if (h && $('#f-cari') && $('#f-cari').value && $('#f-cari').value !== cariId) { cariId = $('#f-cari').value; body.cariId = cariId; S.cariId = cariId; }
       if (yeniCariAd) {
         let c = S.cariler.find(x => normAd(x.ad) === normAd(yeniCariAd));
         if (!c) { c = {id:uid(), ad:yeniCariAd, telefon:'', adres:'', notlar:'', olusturma:Date.now(), ekleyen:kimBilgi()}; S.cariler.push(c); }
@@ -943,7 +961,10 @@ function pdfOlustur(sayfalar){ // sayfalar: [{bytes:Uint8Array, w, h}]
 
 // Sayfalar tek tek çizilip hemen JPEG'e çevrilir; uzun ekstrelerde telefon hafızası dolmasın.
 // olcu:true → sadece sayfa sayısını bulur (küçük tuval). sayfaBitti(tuval) her sayfa bitince çağrılır.
-async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}={}){
+async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null, donem={}}={}){
+  const devir = donem.devir != null ? donem.devir : null;
+  const sonBakiye = rows.length ? rows[rows.length-1].run : (devir || 0);
+  const bakiyeAd = donem.bit && donem.bit < today() ? 'Dönem sonu bakiye' : 'Güncel bakiye';
   const W = 1240, H = 1754, M = 90, FONT = '-apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif';
   const RENK = {ink:'#1d221f', muted:'#68716b', line:'#d9ddd6', accent:'#1f5f4a', borc:'#b3261e', alacak:'#1b6e3c', zebra:'#f4f6f2'};
   let sayfaNo = 0;
@@ -961,7 +982,7 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}=
   };
   const bakiyeKutusu = son => {
     x.fillStyle = son>0.004 ? '#fbe9e7' : son<-0.004 ? '#e3f2e8' : RENK.zebra; x.fillRect(M, y, W-2*M, 86);
-    yaz('Güncel bakiye', M+22, y+54, {font:f(28,'700')});
+    yaz(bakiyeAd, M+22, y+54, {font:f(28,'700')});
     yaz(`${tl(Math.abs(son))} ₺  ${son>0.004?'(borçlu)':son<-0.004?'(alacaklı)':'(kapalı)'}`, W-M-22, y+56, {font:f(34,'800'), renk:son>0.004?RENK.borc:son<-0.004?RENK.alacak:RENK.ink, hiza:'right'});
   };
   const bitir = async () => { if (cv && sayfaBitti) await sayfaBitti(cv); if (cv) { cv.width = 0; cv.height = 0; } };
@@ -980,14 +1001,15 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}=
       yaz(c.ad, M, y, {font:f(36,'700'), max:W-2*M}); y += 40;
       const bilgi = [c.telefon && `Tel: ${c.telefon}`, c.adres].filter(Boolean).join('   ·   ');
       if (bilgi) { yaz(bilgi, M, y, {font:f(24), renk:RENK.muted, max:W-2*M}); y += 34; }
+      if (donemYazi(donem)) { yaz('Dönem: ' + donemYazi(donem), M, y, {font:f(24,'600'), renk:RENK.accent}); y += 34; }
       y += 20;
       // özet kutuları
       let st=0, al=0, th=0, od=0; rows.forEach(h => { const k = ({B:'S',A:'T'})[h.tur]||h.tur; if(k==='S')st+=h.tutar; if(k==='L')al+=h.tutar; if(k==='T')th+=h.tutar; if(k==='O')od+=h.tutar; });
-      const son = rows.length ? rows[rows.length-1].run : 0;
+      const son = sonBakiye;
       const kutular = [['Satış', tl(st)], ['Alış', tl(al)], ['Tahsilat', tl(th)], ['Ödeme', tl(od)]];
       const kw = (W-2*M-3*16)/4;
       kutular.forEach(([b,v],i) => { const kx = M+i*(kw+16); x.fillStyle = RENK.zebra; x.fillRect(kx, y, kw, 90);
-        yaz(b, kx+18, y+34, {font:f(20,'600'), renk:RENK.muted}); yaz(v+' ₺', kx+18, y+72, {font:f(28,'700')}); });
+        yaz(b, kx+18, y+34, {font:f(20,'600'), renk:RENK.muted}); yaz(v+' ₺', kx+18, y+72, {font:f(28,'700'), max:kw-30}); });
       y += 110;
       bakiyeKutusu(son);
       y += 120;
@@ -997,7 +1019,14 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}=
     tabloBaslik();
   };
   await yeniSayfa(true);
-  if (!rows.length) { yaz('Bu caride hareket yok.', M, y+60, {font:f(26), renk:RENK.muted}); }
+  if (devir != null) {
+    x.fillStyle = '#eef1ec'; x.fillRect(M, y, W-2*M, 58);
+    yaz(donem.bas ? trDate(gunEkle(donem.bas, -1)) : '', K.tarih+14, y+38, {font:f(23)});
+    yaz('Devir bakiye (önceki dönemden)', K.acik, y+38, {font:f(23,'700')});
+    yaz(tl(devir), K.bakiye-14, y+38, {font:f(23,'700'), hiza:'right'});
+    y += 58;
+  }
+  if (!rows.length) { yaz(devir != null ? 'Bu dönemde hareket yok.' : 'Bu caride hareket yok.', M, y+60, {font:f(26), renk:RENK.muted}); y += 90; }
   for (let i = 0; i < rows.length; i++) {
     const h = rows[i];
     const kalemler = h.kalemler || [];
@@ -1022,28 +1051,68 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}=
   }
   x.fillStyle = RENK.line; x.fillRect(M, y+4, W-2*M, 2);
   // en alt satır: güncel bakiye
-  if (rows.length) {
+  if (rows.length || devir != null) {
     if (y + 30 + 86 > H - 100) await yeniSayfa(false);
-    y += 30; bakiyeKutusu(rows[rows.length-1].run); y += 86;
+    y += 30; bakiyeKutusu(sonBakiye); y += 86;
   }
   // alt bilgi: sayfa numaraları
   await bitir();
   return sayfaNo;
 }
 
-async function ekstrePdf(c, rows){
+// Ekstre dönemi: Tümü / bu ay / geçen ay / son 3 ay / bu yıl / elle tarih. Dönem öncesi bakiye "devir" olarak ilk satırda yazılır.
+function ekstreSheet(c, tum, tip){
+  const bugun = today(), ay = bugun.slice(0,7);
+  const ayBasi = ay + '-01';
+  const gecenAyBasi = (() => { const d = new Date(ayBasi+'T12:00:00'); d.setMonth(d.getMonth()-1); return d.toISOString().slice(0,10); })();
+  const secenek = [['tum','Tümü','',''], ['ay','Bu ay',ayBasi,bugun], ['gecen','Geçen ay',gecenAyBasi,gunEkle(ayBasi,-1)], ['uc','Son 3 ay',gunEkle(bugun,-90),bugun], ['yil','Bu yıl',bugun.slice(0,4)+'-01-01',bugun]];
+  sheet(`
+    <h2>${tip==='pdf' ? 'PDF ekstre' : 'Yazı olarak ekstre'}</h2>
+    <div class="h-cari">${esc(c.ad)}</div>
+    <div class="vade-chips" id="e-donem">${secenek.map(([k,ad])=>`<button type="button" data-k="${k}">${ad}</button>`).join('')}</div>
+    <div class="r-range"><label>Başlangıç<input id="e-bas" type="date"></label><label>Bitiş<input id="e-bit" type="date"></label></div>
+    <p id="e-bilgi" style="font-size:.85rem"></p>
+    <div class="err" id="f-err"></div>
+    <div class="actions"><button class="btn ghost" id="f-cancel">Vazgeç</button><button class="btn" id="e-hazir">${tip==='pdf' ? 'PDF hazırla' : 'Gönder'}</button></div>`, close => {
+    $('#f-cancel').onclick = close;
+    const bilgi = () => {
+      const {rows, donem} = ekstreDonem(tum, $('#e-bas').value, $('#e-bit').value);
+      $('#e-bilgi').textContent = `${rows.length} hareket` + (donem.devir != null ? ` · devir bakiye ${tl(Math.abs(donem.devir))} ₺` : '');
+      document.querySelectorAll('#e-donem button').forEach(b => { const o = secenek.find(x=>x[0]===b.dataset.k); b.classList.toggle('on', o[2]===$('#e-bas').value && o[3]===$('#e-bit').value); });
+    };
+    document.querySelectorAll('#e-donem button').forEach(b => b.onclick = () => { const o = secenek.find(x=>x[0]===b.dataset.k); $('#e-bas').value = o[2]; $('#e-bit').value = o[3]; bilgi(); });
+    $('#e-bas').onchange = bilgi; $('#e-bit').onchange = bilgi;
+    bilgi();
+    $('#e-hazir').onclick = () => {
+      const bas = $('#e-bas').value, bit = $('#e-bit').value;
+      if (bas && bit && bas > bit) { $('#f-err').textContent = 'Başlangıç, bitişten sonra olamaz.'; return; }
+      const {rows, donem} = ekstreDonem(tum, bas, bit);
+      close();
+      if (tip === 'pdf') ekstrePdf(c, rows, donem); else ekstreGonder(c, rows, donem);
+    };
+  });
+}
+function ekstreDonem(tum, bas, bit){
+  const rows = tum.filter(h => (!bas || h.tarih >= bas) && (!bit || h.tarih <= bit));
+  const once = bas ? tum.filter(h => h.tarih < bas) : [];
+  return {rows, donem:{bas, bit, devir: once.length ? once[once.length-1].run : null}};
+}
+const donemYazi = d => d && (d.bas || d.bit) ? `${d.bas ? trDate(d.bas) : 'Başından'} – ${d.bit ? trDate(d.bit) : trDate(today())}` : '';
+
+async function ekstrePdf(c, rows, donem={}){
   toast('PDF hazırlanıyor…');
   try {
-    const toplam = await ekstreSayfalari(c, rows, {olcu:true});
+    const toplam = await ekstreSayfalari(c, rows, {olcu:true, donem});
     const sayfalar = [];
-    await ekstreSayfalari(c, rows, {toplam, sayfaBitti: async tv => {
+    await ekstreSayfalari(c, rows, {toplam, donem, sayfaBitti: async tv => {
       const w = tv.width, h = tv.height;
       const blob = await new Promise(r => tv.toBlob(r, 'image/jpeg', 0.85));
       if (!blob) throw new Error('sayfa');
       sayfalar.push({bytes: new Uint8Array(await blob.arrayBuffer()), w, h});
     }});
     const ad = (c.ad||'cari').replace(/[\\/:*?"<>|]/g,'').trim() || 'cari';
-    const file = new File([pdfOlustur(sayfalar)], `Ekstre - ${ad} - ${trDate(today())}.pdf`, {type:'application/pdf'});
+    const ek = donemYazi(donem) ? ' - ' + donemYazi(donem).replace(/ – /,' - ') : ' - ' + trDate(today());
+    const file = new File([pdfOlustur(sayfalar)], `Ekstre - ${ad}${ek}.pdf`.replace(/[\\/:*?"<>|]/g,''), {type:'application/pdf'});
     const r = await paylas({file, title:`${ad} ekstresi`});
     if (r==='ok') toast('PDF hazır');
   } catch(e) { toast('PDF oluşturulamadı'); }
@@ -1427,6 +1496,8 @@ window.addEventListener('online', () => { if (S.ayarlar.defterKod && !BULUT.db) 
 // Bu kurallar uygulamanın içinde uygulanır.
 const YETKI_AD = {tam:'Tam yetki', giris:'Kayıt girer', bakis:'Sadece bakar'};
 const KILIT = { acikBitis:0, yanlis:0, bekle:0 };
+try { const k = JSON.parse(localStorage.getItem(KEY+'.kilit') || '{}'); KILIT.yanlis = k.yanlis||0; KILIT.bekle = k.bekle||0; } catch(e){}
+const kilitSakla = () => { try { localStorage.setItem(KEY+'.kilit', JSON.stringify({yanlis:KILIT.yanlis, bekle:KILIT.bekle})); } catch(e){} };
 const kilitAcik = () => Date.now() < KILIT.acikBitis;
 const uyeBul = id => S.uyeler.find(u => u.id === id);
 const sahipMi = () => !!S.yonetim.sahip && S.yonetim.sahip === BULUT.cihaz;
@@ -1457,8 +1528,8 @@ function sifreSor(el, mesaj, devam){
   const dene = async () => {
     if (Date.now() < KILIT.bekle) { hata.textContent = `Çok fazla yanlış deneme. ${Math.ceil((KILIT.bekle-Date.now())/1000)} saniye bekleyin.`; return; }
     btn.disabled = true; const ok = await sifreDogru(inp.value); btn.disabled = false;
-    if (!ok) { KILIT.yanlis++; if (KILIT.yanlis >= 5) { KILIT.bekle = Date.now() + 60000; KILIT.yanlis = 0; } hata.textContent = 'Şifre yanlış.'; inp.select(); return; }
-    KILIT.yanlis = 0; KILIT.acikBitis = Date.now() + 10*60000; el.innerHTML = ''; devam();
+    if (!ok) { KILIT.yanlis++; if (KILIT.yanlis >= 5) { KILIT.bekle = Date.now() + 60000; KILIT.yanlis = 0; } kilitSakla(); hata.textContent = 'Şifre yanlış.'; inp.select(); return; }
+    KILIT.yanlis = 0; kilitSakla(); KILIT.acikBitis = Date.now() + 10*60000; el.innerHTML = ''; devam();
   };
   btn.onclick = dene; inp.onkeydown = e => { if (e.key === 'Enter') dene(); };
   inp.focus();
@@ -1496,6 +1567,7 @@ function farkYazi(g){
     if (g.islem === 'geri') return 'geri getirdi: ' + hOzet(b);
     if (a.tutar !== b.tutar) f.push(`tutar ${tl(a.tutar)} → ${tl(b.tutar)} ₺`);
     if (a.tarih !== b.tarih) f.push(`tarih ${trDate(a.tarih)} → ${trDate(b.tarih)}`);
+    if (a.cariId && b.cariId && a.cariId !== b.cariId) f.push(`cari ${(S.cariler.find(c=>c.id===a.cariId)||{}).ad||'?'} → ${(S.cariler.find(c=>c.id===b.cariId)||{}).ad||'?'}`);
     if (tur(a).ad !== tur(b).ad) f.push(`tür ${tur(a).ad} → ${tur(b).ad}`);
     if (JSON.stringify(a.kalemler||[]) !== JSON.stringify(b.kalemler||[])) f.push('kalemler değişti');
     if ((a.vade||'') !== (b.vade||'')) f.push(`vade ${a.vade ? trDate(a.vade) : 'yok'} → ${b.vade ? trDate(b.vade) : 'yok'}`);
@@ -1676,14 +1748,19 @@ async function paylas({text, file, title}){
   try { await navigator.clipboard.writeText(text); toast('Panoya kopyalandı'); return 'ok'; } catch(e){ return 'hata'; }
 }
 
-function ekstreGonder(c, rows){
-  const lines = [`${c.ad} – Hesap Ekstresi (${trDate(today())})`, ''];
+function ekstreGonder(c, rows, donem={}){
+  const durumYaz = v => `${tl(Math.abs(v))} ₺ ${v>0.004?'(borçlu)':v<-0.004?'(alacaklı)':'(kapalı)'}`;
+  const lines = [`${c.ad} – Hesap Ekstresi (${trDate(today())})`];
+  if (donemYazi(donem)) lines.push(`Dönem: ${donemYazi(donem)}`);
+  lines.push('');
+  if (donem.devir != null) lines.push(`Devir bakiye: ${durumYaz(donem.devir)}`, '');
   rows.forEach(h => {
-    lines.push(`${trDate(h.tarih)}  ${tur(h).ad}  ${tl(h.tutar)} ₺  ${h.aciklama||''}`.trim());
-    (h.kalemler||[]).forEach(k => lines.push(`    ${k.ad||'Kalem'}: ${sayi(k.miktar)} × ${tl(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`));
+    lines.push(`${trDate(h.tarih)}  ${tur(h).ad}  ${tl(h.tutar)} ₺${h.aciklama ? '  '+h.aciklama : ''}  (bakiye ${tl(h.run)})`);
+    (h.kalemler||[]).forEach(k => lines.push(`    ${k.ad||'Kalem'}: ${sayi(k.miktar)} × ${fiyatYaz(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`));
   });
-  const son = rows.length ? rows[rows.length-1].run : 0;
-  lines.push('', `Güncel bakiye: ${tl(Math.abs(son))} ₺ ${son>0.004?'(borçlu)':son<-0.004?'(alacaklı)':'(kapalı)'}`);
+  if (!rows.length) lines.push('Bu dönemde hareket yok.');
+  const son = rows.length ? rows[rows.length-1].run : (donem.devir || 0);
+  lines.push('', `${donem.bit && donem.bit < today() ? 'Dönem sonu bakiye' : 'Güncel bakiye'}: ${durumYaz(son)}`);
   paylas({text: lines.join('\n'), title:'Ekstre'});
 }
 
