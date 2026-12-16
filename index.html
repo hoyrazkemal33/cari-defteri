@@ -264,6 +264,10 @@ input::-webkit-date-and-time-value{text-align:left}
 .paylas-ikon{display:inline-flex;vertical-align:-3px;color:#0a84ff}
 .kur-not{font-size:.82rem;color:var(--muted);background:var(--bg);border-radius:10px;padding:8px 10px;line-height:1.45}
 .kur-kart .btn{align-self:flex-start}
+.koru-kart{background:var(--card);border:2px solid var(--accent);border-radius:16px;padding:14px;margin-bottom:12px;display:flex;flex-direction:column;gap:8px}
+.koru-kart span{font-size:.88rem;color:var(--muted)}
+.koru-kod{font-size:1rem;font-weight:700;letter-spacing:.04em;overflow-wrap:anywhere;background:var(--bg);border-radius:10px;padding:8px 10px}
+.koru-btn{display:flex;gap:8px;flex-wrap:wrap}
 .bulut[hidden]{display:none}
 /* uygulama hissi */
 html,body{overscroll-behavior-y:none}
@@ -389,6 +393,11 @@ function renderList(app){
   const gun = S.sonYedek ? Math.floor((Date.now()-S.sonYedek)/86400000) : null;
   const yedekUyari = S.hareketler.length > 0 && (gun===null || gun>=1);
   const yakinH = yaklasanHatirlaticilar();
+  // kayıt koruma kartları
+  const bos = !S.cariler.length && !S.hareketler.length;
+  const kurtarKart = !safariMi && bos && !S.ayarlar.defterKod;
+  const bulutKart = !safariMi && !bos && !S.ayarlar.defterKod && !((S.ayarlar.bulutSonra||0) > Date.now());
+  const kodKart = !safariMi && !!S.ayarlar.defterKod && !S.ayarlar.kodSaklandi;
   const oran = (alacak+borc) > 0 ? Math.round(alacak/(alacak+borc)*100) : 50;
   const vd = {}; rows.forEach(r => vd[r.id] = vadeDurum(r.id));
   const vadeGec = rows.filter(r => vd[r.id].yon==='alacak' && vd[r.id].gecikmis>0.004);
@@ -431,6 +440,22 @@ function renderList(app){
         <li>Ana ekrandaki <b>Cari</b> simgesinden açın. Safari'yi kapatabilirsiniz.</li>
       </ol>
       ${S.cariler.length ? `<div class="kur-not">Safari'de ${S.cariler.length} cari kaydınız var. Uygulamaya taşımak için: burada <b>Yedek al</b> → Dosyalar'a kaydet, sonra uygulamada <b>Yedek → Yedek dosyasından yükle → Birleştir</b>. Ortak defter kullanıyorsanız gerek yok, kayıtlar kendiliğinden gelir.</div><button class="btn sm" id="safariYedek">Yedek al</button>` : ''}
+    </div>` : ''}
+    ${kurtarKart ? `<div class="koru-kart">
+      <b>Daha önce kayıt girmiştiniz mi?</b>
+      <span>Uygulama simgesi silinip yeniden eklendiyse kayıtlarınızı buradan geri getirin.</span>
+      <div class="koru-btn"><button class="btn sm" id="kr-kod">Defter koduyla getir</button><button class="btn sm ghost" id="kr-dosya">Yedek dosyasından</button></div>
+    </div>` : ''}
+    ${bulutKart ? `<div class="koru-kart">
+      <b>Kayıtlarınız sadece bu telefonda</b>
+      <span>Simge silinir ya da telefon kaybolursa kayıtlar gider. Ortak defteri açın: kayıtlar internette de saklanır, bir kodla geri gelir.</span>
+      <div class="koru-btn"><button class="btn sm" id="kr-bulut">Ortak defteri aç</button><button class="btn sm ghost" id="kr-sonra">Sonra</button></div>
+    </div>` : ''}
+    ${kodKart ? `<div class="koru-kart">
+      <b>Defter kodunuzu saklayın</b>
+      <span>Simge silinirse ya da telefon değişirse kayıtlarınızı bu kodla geri alırsınız. Kendinize WhatsApp'tan gönderin ya da Notlar'a kaydedin.</span>
+      <div class="koru-kod num">${kodGoster(S.ayarlar.defterKod)}</div>
+      <div class="koru-btn"><button class="btn sm" id="kr-gonder">Kodu kendime gönder</button><button class="btn sm ghost" id="kr-tamam">Kaydettim</button></div>
     </div>` : ''}
     ${yedekUyari && !safariMi ? `<div class="warn"><span>${gun===null?'Henüz yedek almadınız.':'Bugünkü yedeği almadınız.'} Telefon kaybolursa kayıtlar gider.</span><button class="btn sm" id="quickBackup">Yedek al</button></div>` : ''}
     <section class="month">
@@ -479,6 +504,15 @@ function renderList(app){
   });
   $('#menu').onclick = yedekSheet;
   if ($('#quickBackup')) $('#quickBackup').onclick = () => yedekSheet();
+  if ($('#kr-kod')) $('#kr-kod').onclick = () => ortakDefterSheet('katil');
+  if ($('#kr-dosya')) $('#kr-dosya').onclick = () => yedekSheet();
+  if ($('#kr-bulut')) $('#kr-bulut').onclick = () => ortakDefterSheet();
+  if ($('#kr-sonra')) $('#kr-sonra').onclick = () => { S.ayarlar.bulutSonra = Date.now() + 7*86400000; yerelKaydet(); render(); };
+  if ($('#kr-gonder')) $('#kr-gonder').onclick = async () => {
+    const r = await paylas({text:`Cari Defteri kurtarma kodu (gizli tutun):\n${kodGoster(S.ayarlar.defterKod)}\n\nUygulama: ${location.origin}${location.pathname}\nKayıtları geri almak için: Yedek → Ortak defter → Başka telefondaki deftere katıl → bu kodu yapıştırın.`, title:'Defter kodu'});
+    if (r === 'ok') { S.ayarlar.kodSaklandi = true; yerelKaydet(); render(); }
+  };
+  if ($('#kr-tamam')) $('#kr-tamam').onclick = () => { S.ayarlar.kodSaklandi = true; yerelKaydet(); render(); };
   if ($('#safariYedek')) $('#safariYedek').onclick = () => yedekAl(false);
   $('#q-rapor').onclick = () => raporSheet();
   $('#q-urun').onclick = () => urunlerSheet();
