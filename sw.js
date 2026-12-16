@@ -1,5 +1,5 @@
 // Uygulama dosyalarını telefonda saklar; internet yokken de açılır.
-const CACHE = 'cari-defteri-v16';
+const CACHE = 'cari-defteri-v17';
 const FILES = ['./', 'index.html', 'manifest.webmanifest', 'icon-180.png', 'icon-192.png', 'icon-512.png'];
 
 self.addEventListener('install', e => {

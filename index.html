@@ -303,7 +303,7 @@ function yerelKaydet(){
   try { localStorage.setItem(KEY, JSON.stringify({cariler:S.cariler, hareketler:S.hareketler, urunler:S.urunler, hatirlaticilar:S.hatirlaticilar, ayarlar:S.ayarlar, gecmis:S.gecmis, uyeler:S.uyeler, yonetim:S.yonetim, sonYedek:S.sonYedek})); return true; }
   catch(e){ toast('Kaydedilemedi: telefon hafızası dolu olabilir'); return false; }
 }
-function save(){ const ok = yerelKaydet(); if (ok) { try { bulutGonder(); } catch(e){} } return ok; }
+function save(){ const ok = yerelKaydet(); if (ok) { try { bulutGonder(); } catch(e){} setTimeout(otoOrtakDefter, 0); } return ok; }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
 
 // Türler: S=Satış (cari borçlanır), L=Alış (cariye borçlanırız), T=Tahsilat (cari ödedi), O=Ödeme (cariye ödedik)
@@ -396,7 +396,7 @@ function renderList(app){
   // kayıt koruma kartları
   const bos = !S.cariler.length && !S.hareketler.length;
   const kurtarKart = !safariMi && bos && !S.ayarlar.defterKod;
-  const bulutKart = !safariMi && !bos && !S.ayarlar.defterKod && !((S.ayarlar.bulutSonra||0) > Date.now());
+  const bulutKart = !safariMi && !bos && !S.ayarlar.defterKod;
   const kodKart = !safariMi && !!S.ayarlar.defterKod && !S.ayarlar.kodSaklandi;
   const oran = (alacak+borc) > 0 ? Math.round(alacak/(alacak+borc)*100) : 50;
   const vd = {}; rows.forEach(r => vd[r.id] = vadeDurum(r.id));
@@ -447,9 +447,9 @@ function renderList(app){
       <div class="koru-btn"><button class="btn sm" id="kr-kod">Defter koduyla getir</button><button class="btn sm ghost" id="kr-dosya">Yedek dosyasından</button></div>
     </div>` : ''}
     ${bulutKart ? `<div class="koru-kart">
-      <b>Kayıtlarınız sadece bu telefonda</b>
-      <span>Simge silinir ya da telefon kaybolursa kayıtlar gider. Ortak defteri açın: kayıtlar internette de saklanır, bir kodla geri gelir.</span>
-      <div class="koru-btn"><button class="btn sm" id="kr-bulut">Ortak defteri aç</button><button class="btn sm ghost" id="kr-sonra">Sonra</button></div>
+      <b>Kayıtlarınız henüz sadece bu telefonda</b>
+      <span>İnternete bağlanınca ortak defter kendiliğinden açılır ve kayıtlar internette de saklanır.</span>
+      <div class="koru-btn"><button class="btn sm" id="kr-bulut">Şimdi aç</button></div>
     </div>` : ''}
     ${kodKart ? `<div class="koru-kart">
       <b>Defter kodunuzu saklayın</b>
@@ -507,7 +507,6 @@ function renderList(app){
   if ($('#kr-kod')) $('#kr-kod').onclick = () => ortakDefterSheet('katil');
   if ($('#kr-dosya')) $('#kr-dosya').onclick = () => yedekSheet();
   if ($('#kr-bulut')) $('#kr-bulut').onclick = () => ortakDefterSheet();
-  if ($('#kr-sonra')) $('#kr-sonra').onclick = () => { S.ayarlar.bulutSonra = Date.now() + 7*86400000; yerelKaydet(); render(); };
   if ($('#kr-gonder')) $('#kr-gonder').onclick = async () => {
     const r = await paylas({text:`Cari Defteri kurtarma kodu (gizli tutun):\n${kodGoster(S.ayarlar.defterKod)}\n\nUygulama: ${location.origin}${location.pathname}\nKayıtları geri almak için: Yedek → Ortak defter → Başka telefondaki deftere katıl → bu kodu yapıştırın.`, title:'Defter kodu'});
     if (r === 'ok') { S.ayarlar.kodSaklandi = true; yerelKaydet(); render(); }
@@ -1305,6 +1304,25 @@ function ortakDefterSheet(adim){
   });
 }
 
+// Kayıtlar sadece telefonda kalmasın: kayıt varsa ortak defter kendiliğinden açılır.
+// Safari sekmesinde açılmaz (ana ekran uygulamasından ayrı bir kutu); boş telefonda açılmaz (önce eski kayıtları geri getirebilsin).
+let otoBulutDeniyor = false;
+async function otoOrtakDefter(){
+  if (otoBulutDeniyor || safariMi || !FIREBASE_CONFIG || S.ayarlar.defterKod) return;
+  if (!S.cariler.length && !S.hareketler.length) return;
+  if (navigator.onLine === false) return;
+  otoBulutDeniyor = true;
+  try {
+    await firebaseHazirla();
+    if (S.ayarlar.defterKod) return;
+    S.ayarlar.defterKod = yeniKod(); BULUT.son = {}; BULUT.durum = 'baglaniyor';
+    uyeKaydol(); yerelKaydet(); bulutGonder(); abonelikBaslat(); render();
+    toast('Kayıtlarınız artık internette de saklanıyor');
+  } catch(e){ delete S.ayarlar.defterKod; yerelKaydet(); }
+  finally { otoBulutDeniyor = false; }
+}
+window.addEventListener('online', () => otoOrtakDefter());
+
 // ---------- yönetim: kim yazdı, değişiklik geçmişi, yetkiler, gün sonu kapanışı
 // Bu kurallar uygulamanın içinde uygulanır.
 const YETKI_AD = {tam:'Tam yetki', giris:'Kayıt girer', bakis:'Sadece bakar'};
@@ -1669,6 +1687,7 @@ if (!S.urunler.length && S.hareketler.some(h=>h.kalemler&&h.kalemler.length)) {
 if (testVarMi()) { testSil(); save(); }
 render();
 bulutBaglan();
+otoOrtakDefter();
 if ('serviceWorker' in navigator && location.protocol.startsWith('http')) navigator.serviceWorker.register('sw.js').catch(()=>{});
 })();
 </script>
