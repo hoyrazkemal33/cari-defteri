@@ -300,8 +300,20 @@ function load(){
   catch(e){ toast('Kayıtlar okunamadı'); }
 }
 function yerelKaydet(){
-  try { localStorage.setItem(KEY, JSON.stringify({cariler:S.cariler, hareketler:S.hareketler, urunler:S.urunler, hatirlaticilar:S.hatirlaticilar, ayarlar:S.ayarlar, gecmis:S.gecmis, uyeler:S.uyeler, yonetim:S.yonetim, sonYedek:S.sonYedek})); return true; }
-  catch(e){ toast('Kaydedilemedi: telefon hafızası dolu olabilir'); return false; }
+  const veri = JSON.stringify({cariler:S.cariler, hareketler:S.hareketler, urunler:S.urunler, hatirlaticilar:S.hatirlaticilar, ayarlar:S.ayarlar, gecmis:S.gecmis, uyeler:S.uyeler, yonetim:S.yonetim, sonYedek:S.sonYedek});
+  try { localStorage.setItem(KEY, veri); return true; }
+  catch(e){
+    // Yer yoksa önce en eski otomatik kopyalar silinir: asıl kayıtlar her zaman önce gelir
+    try {
+      const liste = otoYedekler();
+      while (liste.length) {
+        liste.shift();
+        try { if (liste.length) localStorage.setItem(OTO_KEY, JSON.stringify(liste)); else localStorage.removeItem(OTO_KEY); } catch(e2){ continue; }
+        try { localStorage.setItem(KEY, veri); return true; } catch(e3){}
+      }
+    } catch(e4){}
+    toast('Kaydedilemedi: telefon hafızası dolu. Hemen Yedek alın.'); return false;
+  }
 }
 function save(){ const ok = yerelKaydet(); if (ok) { try { bulutGonder(); } catch(e){} setTimeout(otoOrtakDefter, 0); } return ok; }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
@@ -900,10 +912,12 @@ function pdfOlustur(sayfalar){ // sayfalar: [{bytes:Uint8Array, w, h}]
   return new Blob(parcalar, {type:'application/pdf'});
 }
 
-async function ekstreSayfalari(c, rows){
+// Sayfalar tek tek çizilip hemen JPEG'e çevrilir; uzun ekstrelerde telefon hafızası dolmasın.
+// olcu:true → sadece sayfa sayısını bulur (küçük tuval). sayfaBitti(tuval) her sayfa bitince çağrılır.
+async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}={}){
   const W = 1240, H = 1754, M = 90, FONT = '-apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif';
   const RENK = {ink:'#1b2230', muted:'#66707f', line:'#d9dfe8', accent:'#1e4f91', borc:'#b3261e', alacak:'#1b6e3c', zebra:'#f3f5f9'};
-  const tuvaller = [];
+  let sayfaNo = 0;
   let cv, x, y;
   const f = (px, w='400') => `${w} ${px}px ${FONT}`;
   const sigdir = (t, maxW) => { t = String(t||''); if (x.measureText(t).width <= maxW) return t; while (t.length && x.measureText(t+'…').width > maxW) t = t.slice(0,-1); return t+'…'; };
@@ -921,9 +935,13 @@ async function ekstreSayfalari(c, rows){
     yaz('Güncel bakiye', M+22, y+54, {font:f(28,'700')});
     yaz(`${tl(Math.abs(son))} ₺  ${son>0.004?'(borçlu)':son<-0.004?'(alacaklı)':'(kapalı)'}`, W-M-22, y+56, {font:f(34,'800'), renk:son>0.004?RENK.borc:son<-0.004?RENK.alacak:RENK.ink, hiza:'right'});
   };
-  const yeniSayfa = ilk => {
-    cv = document.createElement('canvas'); cv.width = W; cv.height = H; x = cv.getContext('2d');
-    x.fillStyle = '#ffffff'; x.fillRect(0,0,W,H); tuvaller.push(cv);
+  const bitir = async () => { if (cv && sayfaBitti) await sayfaBitti(cv); if (cv) { cv.width = 0; cv.height = 0; } };
+  const yeniSayfa = async ilk => {
+    await bitir();
+    cv = document.createElement('canvas'); cv.width = olcu ? 1 : W; cv.height = olcu ? 1 : H; x = cv.getContext('2d');
+    x.fillStyle = '#ffffff'; x.fillRect(0,0,W,H); sayfaNo++;
+    yaz('Cari Defteri ile hazırlanmıştır', M, H-60, {font:f(19), renk:RENK.muted});
+    yaz(`Sayfa ${sayfaNo} / ${toplam || sayfaNo}`, W-M, H-60, {font:f(19), renk:RENK.muted, hiza:'right'});
     y = M;
     if (ilk) {
       yaz('HESAP EKSTRESİ', M, y+40, {font:f(44,'800'), renk:RENK.accent});
@@ -949,12 +967,13 @@ async function ekstreSayfalari(c, rows){
     }
     tabloBaslik();
   };
-  yeniSayfa(true);
+  await yeniSayfa(true);
   if (!rows.length) { yaz('Bu caride hareket yok.', M, y+60, {font:f(26), renk:RENK.muted}); }
-  rows.forEach((h, i) => {
+  for (let i = 0; i < rows.length; i++) {
+    const h = rows[i];
     const kalemler = h.kalemler || [];
     const satirH = 58 + kalemler.length*34 + (h.odeme ? 0 : 0);
-    if (y + satirH > H - 120) { yeniSayfa(false); }
+    if (y + satirH > H - 120) { await yeniSayfa(false); }
     if (i % 2 === 0) { x.fillStyle = RENK.zebra; x.fillRect(M, y, W-2*M, satirH); }
     const t = tur(h), arti = t.isaret > 0;
     const baslik = [t.ad, h.odeme && ODEME[h.odeme] ? ODEME[h.odeme] : '', h.aciklama, h.vade ? `vade ${trDate(h.vade)}` : ''].filter(Boolean).join(' · ');
@@ -965,29 +984,29 @@ async function ekstreSayfalari(c, rows){
     yaz(tl(h.run), K.bakiye-14, y+38, {font:f(23,'700'), hiza:'right'});
     kalemler.forEach((k, j) => yaz(`${k.ad||'Kalem'}   ${sayi(k.miktar)} × ${tl(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`, K.acik+20, y+38+34*(j+1), {font:f(20), renk:RENK.muted, max:K.borc-K.acik-40}));
     y += satirH;
-  });
+  }
   x.fillStyle = RENK.line; x.fillRect(M, y+4, W-2*M, 2);
   // en alt satır: güncel bakiye
   if (rows.length) {
-    if (y + 30 + 86 > H - 100) yeniSayfa(false);
+    if (y + 30 + 86 > H - 100) await yeniSayfa(false);
     y += 30; bakiyeKutusu(rows[rows.length-1].run); y += 86;
   }
   // alt bilgi: sayfa numaraları
-  tuvaller.forEach((tv, i) => { x = tv.getContext('2d');
-    yaz('Cari Defteri ile hazırlanmıştır', M, H-60, {font:f(19), renk:RENK.muted});
-    yaz(`Sayfa ${i+1} / ${tuvaller.length}`, W-M, H-60, {font:f(19), renk:RENK.muted, hiza:'right'}); });
-  return tuvaller;
+  await bitir();
+  return sayfaNo;
 }
 
 async function ekstrePdf(c, rows){
   toast('PDF hazırlanıyor…');
   try {
-    const tuvaller = await ekstreSayfalari(c, rows);
+    const toplam = await ekstreSayfalari(c, rows, {olcu:true});
     const sayfalar = [];
-    for (const tv of tuvaller) {
-      const blob = await new Promise(r => tv.toBlob(r, 'image/jpeg', 0.9));
-      sayfalar.push({bytes: new Uint8Array(await blob.arrayBuffer()), w: tv.width, h: tv.height});
-    }
+    await ekstreSayfalari(c, rows, {toplam, sayfaBitti: async tv => {
+      const w = tv.width, h = tv.height;
+      const blob = await new Promise(r => tv.toBlob(r, 'image/jpeg', 0.85));
+      if (!blob) throw new Error('sayfa');
+      sayfalar.push({bytes: new Uint8Array(await blob.arrayBuffer()), w, h});
+    }});
     const ad = (c.ad||'cari').replace(/[\\/:*?"<>|]/g,'').trim() || 'cari';
     const file = new File([pdfOlustur(sayfalar)], `Ekstre - ${ad} - ${trDate(today())}.pdf`, {type:'application/pdf'});
     const r = await paylas({file, title:`${ad} ekstresi`});
