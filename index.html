@@ -8,26 +8,26 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-title" content="Cari">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
-<meta name="theme-color" content="#1e4f91">
+<meta name="theme-color" content="#1f5f4a">
 <link rel="manifest" href="manifest.webmanifest">
-<link rel="apple-touch-icon" href="icon-180.png?v=2">
-<link rel="icon" href="icon-192.png?v=2">
+<link rel="apple-touch-icon" href="icon-180.png?v=3">
+<link rel="icon" href="icon-192.png?v=3">
 <style>
 :root{
-  --bg:#f2f4f8; --card:#ffffff; --fg:#1b2230; --muted:#66707f; --line:#dde2ea;
-  --accent:#1e4f91; --accent-fg:#ffffff; --accent-bg:#e5eefb;
+  --bg:#f3f4f1; --card:#ffffff; --fg:#1d221f; --muted:#68716b; --line:#dfe2dc;
+  --accent:#1f5f4a; --accent-fg:#ffffff; --accent-bg:#e3f2e8;
   --borc:#b3261e; --borc-bg:#fbe9e7; --alacak:#1b6e3c; --alacak-bg:#e3f2e8;
-  --on-solid:#ffffff; --shade:rgba(18,24,36,.45); --warn-bg:#fff4d6; --warn:#7a5600;
-  --hero:#1e4f91; --hero-fg:#f3f7fd; --hero-borc:#ffb4a8; --hero-alacak:#8fd9ae;
+  --on-solid:#ffffff; --shade:rgba(20,25,22,.45); --warn-bg:#fff4d6; --warn:#7a5600;
+  --hero:#1f5f4a; --hero-fg:#f4f8f5; --hero-borc:#ffb4a8; --hero-alacak:#8fd9ae;
   --f-body:-apple-system,system-ui,"Segoe UI",Roboto,sans-serif;
   --f-num:ui-monospace,"SF Mono",Menlo,Consolas,monospace;
   color-scheme:light;
 }
 @media (prefers-color-scheme:dark){:root{
-  --bg:#10141b; --card:#19202a; --fg:#e6ebf2; --muted:#98a3b3; --line:#29313d;
-  --accent:#7fb2f2; --accent-fg:#0b1220; --accent-bg:#1a2a44;
+  --bg:#121614; --card:#1b201d; --fg:#e8ebe7; --muted:#9aa39c; --line:#2c332f;
+  --accent:#5fbf98; --accent-fg:#0c1210; --accent-bg:#173025;
   --borc:#ff8a80; --borc-bg:#3a1f1d; --alacak:#7fd6a0; --alacak-bg:#173025;
-  --on-solid:#0b1220; --shade:rgba(0,0,0,.6); --hero:#16294a; --hero-fg:#e8effa; --warn-bg:#3a3018; --warn:#f3cf75; color-scheme:dark}}
+  --on-solid:#0c1210; --shade:rgba(0,0,0,.6); --hero:#17352b; --hero-fg:#e8f3ec; --warn-bg:#3a3018; --warn:#f3cf75; color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg)}
 body{font-family:var(--f-body);font-size:16px;-webkit-tap-highlight-color:transparent;padding-top:env(safe-area-inset-top,0px)}
@@ -272,6 +272,9 @@ input::-webkit-date-and-time-value{text-align:left}
 /* uygulama hissi */
 html,body{overscroll-behavior-y:none}
 button,.row,.chip,.qbtn,.ibtn{-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
+/* parmakla rahat basılsın */
+.k-sil{min-width:44px;min-height:44px}
+.vade-chips button,.h-hazir button,.chip,.back,.linkbtn{min-height:44px}
 </style>
 </head>
 <body>
@@ -297,9 +300,10 @@ const toast = msg => { const t = $('#toast'); t.textContent = msg; t.hidden = fa
 // ---------- kalıcı kayıt (telefonun kendi hafızası)
 function load(){
   try { const d = JSON.parse(localStorage.getItem(KEY) || 'null'); if (d) { S.cariler = d.cariler||[]; S.hareketler = d.hareketler||[]; S.urunler = d.urunler||[]; S.hatirlaticilar = d.hatirlaticilar||[]; S.ayarlar = d.ayarlar||{}; S.gecmis = d.gecmis||[]; S.uyeler = d.uyeler||[]; S.yonetim = d.yonetim||{}; S.sonYedek = d.sonYedek||0; } }
-  catch(e){ toast('Kayıtlar okunamadı'); }
+  catch(e){ try { localStorage.setItem(KEY+'.bozuk', localStorage.getItem(KEY)); } catch(e2){} S.salt = true; toast('Kayıtlar okunamadı. Üzerine yazılmasın diye kaydetme kapatıldı; Yedek dosyasından yükleyin.'); }
 }
 function yerelKaydet(){
+  if (S.salt) return false;
   const veri = JSON.stringify({cariler:S.cariler, hareketler:S.hareketler, urunler:S.urunler, hatirlaticilar:S.hatirlaticilar, ayarlar:S.ayarlar, gecmis:S.gecmis, uyeler:S.uyeler, yonetim:S.yonetim, sonYedek:S.sonYedek});
   try { localStorage.setItem(KEY, veri); return true; }
   catch(e){
@@ -315,7 +319,7 @@ function yerelKaydet(){
     toast('Kaydedilemedi: telefon hafızası dolu. Hemen Yedek alın.'); return false;
   }
 }
-function save(){ const ok = yerelKaydet(); if (ok) { try { bulutGonder(); } catch(e){} setTimeout(otoOrtakDefter, 0); } return ok; }
+function save(){ const ok = yerelKaydet(); try { bulutGonder(); } catch(e){} if (ok) setTimeout(otoOrtakDefter, 0); return ok || !!(BULUT.hazir && S.ayarlar.defterKod && !S.salt); }
 try { navigator.storage && navigator.storage.persist && navigator.storage.persist(); } catch(e){}
 
 // Türler: S=Satış (cari borçlanır), L=Alış (cariye borçlanırız), T=Tahsilat (cari ödedi), O=Ödeme (cariye ödedik)
@@ -335,15 +339,16 @@ const gunFark = (a, b) => Math.round((new Date(a+'T12:00:00') - new Date(b+'T12:
 // Bu ödenmemiş kısımda vadesi geçmiş / 3 gün içinde dolacak tutarları bulur.
 function vadeDurum(cid){
   const {bak} = bakiye(cid);
-  const sonuc = {gecikmis:0, yakin:0, enEskiVade:'', yon: bak>0.004 ? 'alacak' : bak<-0.004 ? 'borc' : ''};
+  const sonuc = {gecikmis:0, yakin:0, enEskiVade:'', acik:new Set(), yon: bak>0.004 ? 'alacak' : bak<-0.004 ? 'borc' : ''};
   if (!sonuc.yon) return sonuc;
-  const turler = sonuc.yon==='alacak' ? ['S','B'] : ['L'];
+  const turler = sonuc.yon==='alacak' ? ['S','B','O'] : ['L','T','A'];   // iadeler vadesiz borç gibi sayılır
   const hs = S.hareketler.filter(h=>h.cariId===cid && turler.includes(h.tur))
     .sort((a,b)=> a.tarih===b.tarih ? (b.olusturma||0)-(a.olusturma||0) : a.tarih<b.tarih?1:-1);
   let kalan = Math.abs(bak); const bugun = today();
   for (const h of hs) {
     if (kalan <= 0.004) break;
     const pay = Math.min(kalan, h.tutar); kalan -= pay;
+    if (pay > 0.004) sonuc.acik.add(h.id);
     if (!h.vade) continue;
     const f = gunFark(h.vade, bugun);
     if (f < 0) { sonuc.gecikmis += pay; if (!sonuc.enEskiVade || h.vade < sonuc.enEskiVade) sonuc.enEskiVade = h.vade; }
@@ -352,10 +357,11 @@ function vadeDurum(cid){
   return sonuc;
 }
 const normAd = s => String(s||'').trim().toLocaleLowerCase('tr');
+const fiyatYaz = n => Number(n).toLocaleString('tr-TR', {minimumFractionDigits:2, maximumFractionDigits:4});
 function urunOgren(kalemler, t){
   const alan = (t==='L') ? 'alisFiyat' : 'satisFiyat';
   for (const k of kalemler) {
-    if (!k.ad) continue;
+    if (!k.ad || !(k.fiyat > 0)) continue;   // bedava kalem fiyat olarak öğrenilmez
     let u = S.urunler.find(x => normAd(x.ad)===normAd(k.ad));
     if (!u) { u = {id:uid(), ad:k.ad}; S.urunler.push(u); }
     u[alan] = k.fiyat; u.son = Date.now();
@@ -416,7 +422,8 @@ function renderList(app){
   const vadeGecTop = vadeGec.reduce((s,r)=>s+vd[r.id].gecikmis,0);
   const vadeBorc = rows.filter(r => vd[r.id].yon==='borc' && vd[r.id].gecikmis>0.004);
   const vadeBorcTop = vadeBorc.reduce((s,r)=>s+vd[r.id].gecikmis,0);
-  if (f==='vade') { shown.length = 0; rows.filter(r=>vd[r.id].gecikmis>0.004).sort((a,b)=>vd[b.id].gecikmis-vd[a.id].gecikmis).forEach(r=>shown.push(r)); }
+  if (f==='vade' && !vadeGec.length && !vadeBorc.length) { S.filtre = 'tum'; return renderList(app); }
+  if (f==='vade') { shown.length = 0; rows.filter(r=>vd[r.id].gecikmis>0.004 && (!q || (r.ad||'').toLocaleLowerCase('tr').includes(q))).sort((a,b)=>vd[b.id].gecikmis-vd[a.id].gecikmis).forEach(r=>shown.push(r)); }
   const harf = ad => (ad||'?').trim().split(/\s+/).slice(0,2).map(w=>w[0]).join('').toLocaleUpperCase('tr');
   const renkNo = id => [...String(id)].reduce((s,c)=>s+c.charCodeAt(0),0) % 6;
   const bulunan = hareketAra(S.q);
@@ -460,7 +467,7 @@ function renderList(app){
     </div>` : ''}
     ${bulutKart ? `<div class="koru-kart">
       <b>Kayıtlarınız henüz sadece bu telefonda</b>
-      <span>İnternete bağlanınca ortak defter kendiliğinden açılır ve kayıtlar internette de saklanır.</span>
+      <span>${S.ayarlar.otoKapali ? 'Ortak defterden ayrıldınız. Kayıtlar internette saklanmıyor.' : 'İnternete bağlanınca ortak defter kendiliğinden açılır ve kayıtlar internette de saklanır.'}</span>
       <div class="koru-btn"><button class="btn sm" id="kr-bulut">Şimdi aç</button></div>
     </div>` : ''}
     ${kodKart ? `<div class="koru-kart">
@@ -537,10 +544,11 @@ function renderList(app){
 
 function renderDetail(app){
   const c = S.cariler.find(x=>x.id===S.cariId);
+  if (!c) { S.view = 'list'; return renderList(app); }   // cari başka telefonda silinmiş olabilir
   const hs = S.hareketler.filter(h=>h.cariId===c.id).sort((a,b)=> a.tarih===b.tarih ? (a.olusturma||0)-(b.olusturma||0) : a.tarih<b.tarih?-1:1);
   let run=0; const withRun = hs.map(h => { run += tur(h).isaret*h.tutar; return {...h, run}; });
   const [cls,lbl] = durum(run);
-  const vdc = vadeDurum(c.id);
+  const vdc = vadeDurum(c.id), acikVade = vdc.acik || new Set();
   app.innerHTML = `
     <button class="back" id="back">‹ Cariler</button>
     <div class="head">
@@ -558,7 +566,7 @@ function renderDetail(app){
     <div class="list">
       ${withRun.length ? withRun.slice().reverse().map(h => `
         <button class="row" data-h="${esc(h.id)}">
-          <div class="main"><div class="name">${esc(h.aciklama || kalemOzet(h) || tur(h).ad)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}${h.aciklama && kalemOzet(h) ? ' · '+esc(kalemOzet(h)) : ''}${h.vade ? ` · <span class="${h.vade<today()?'c-borc':''}">vade ${trDate(h.vade)}</span>` : ''}${hIz(h)}</div></div>
+          <div class="main"><div class="name">${esc(h.aciklama || kalemOzet(h) || tur(h).ad)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}${h.aciklama && kalemOzet(h) ? ' · '+esc(kalemOzet(h)) : ''}${h.vade ? ` · <span class="${h.vade<today() && acikVade.has(h.id)?'c-borc':''}">vade ${trDate(h.vade)}</span>` : ''}${hIz(h)}</div></div>
           <div class="amt"><div class="num ${tur(h).renk}">${tur(h).isaret>0?'+':'−'}${tl(h.tutar)}</div><small class="num">bakiye ${tl(h.run)}</small></div>
         </button>`).join('') : `<div class="empty">Bu caride hareket yok.<br>Alttaki düğmelerden birine basın:<br><b>Satış</b> sattınız · <b>Alış</b> aldınız · <b>Tahsilat</b> para aldınız · <b>Ödeme</b> para verdiniz.</div>`}
     </div>`;
@@ -598,10 +606,7 @@ function cariSecSheet(t, q){
     const inp = $('#cs-q');
     inp.oninput = e => { const v = e.target.value, pos = e.target.selectionStart; cariSecSheet(t, v); const n = $('#cs-q'); n.focus(); n.setSelectionRange(pos,pos); };
     document.querySelectorAll('.cs-row').forEach(b => b.onclick = () => hareketSheet(b.dataset.c, null, t));
-    if ($('#cs-yeni')) $('#cs-yeni').onclick = () => {
-      const n = {id:uid(), ad:q.trim(), telefon:'', adres:'', notlar:'', olusturma:Date.now(), ekleyen:kimBilgi()};
-      S.cariler.push(n); save(); hareketSheet(n.id, null, t);
-    };
+    if ($('#cs-yeni')) $('#cs-yeni').onclick = () => hareketSheet(null, null, t, q.trim());
     $('#f-cancel').onclick = close;
   });
 }
@@ -614,7 +619,8 @@ function sheet(html, onMount){
   const host = $('#sheetHost');
   host.innerHTML = `<div class="sheet-bg" id="sbg"><div class="sheet" role="dialog" aria-modal="true">${html}</div></div>`;
   const close = () => { host.innerHTML=''; render(); };
-  $('#sbg').addEventListener('click', e => { if (e.target.id==='sbg') close(); });
+  // Kaydet düğmesi olan formlarda arka plana dokunmak formu kapatmaz (klavyeyi kapatırken yazılanlar gitmesin)
+  $('#sbg').addEventListener('click', e => { if (e.target.id==='sbg' && !host.querySelector('#f-save')) close(); });
   onMount(close);
   host.querySelectorAll('[data-gecmis]').forEach(b => b.onclick = () => gecmisSheet(b.dataset.gecmis));
 }
@@ -624,8 +630,8 @@ function cariSheet(c){
   if (c && yetkim() !== 'tam') return sifreSheet('Bu telefon carileri değiştiremez ve silemez.', () => cariSheet(c));
   sheet(`
     <h2>${c?'Cariyi düzenle':'Yeni cari'}</h2>
-    <label>Ad / Unvan<input id="f-ad" value="${esc(c?.ad)}" autocomplete="off"></label>
-    <label>Telefon<input id="f-tel" type="tel" value="${esc(c?.telefon)}"></label>
+    <label>Ad / Unvan<input id="f-ad" value="${esc(c?.ad)}" autocomplete="off" autocapitalize="words"></label>
+    <label>Telefon<input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" value="${esc(c?.telefon)}"></label>
     <label>Adres<input id="f-adres" value="${esc(c?.adres)}"></label>
     <label>Not<textarea id="f-not" rows="2">${esc(c?.notlar)}</textarea></label>
     <div class="err" id="f-err"></div>
@@ -636,6 +642,7 @@ function cariSheet(c){
     $('#f-save').onclick = () => {
       const ad = $('#f-ad').value.trim();
       if (!ad) { $('#f-err').textContent='Ad / unvan yazın.'; return; }
+      if (S.cariler.some(x => x !== c && normAd(x.ad) === normAd(ad)) && $('#f-save').dataset.ayni !== ad) { $('#f-err').textContent = `“${ad}” adında bir cari zaten var. Yine de kaydetmek için Kaydet'e tekrar basın.`; $('#f-save').dataset.ayni = ad; return; }
       const body = { ad, telefon:$('#f-tel').value.trim(), adres:$('#f-adres').value.trim(), notlar:$('#f-not').value.trim() };
       if (c) { const once = temizJSON(c); Object.assign(c, body); c.degistiren = kimBilgi(); gecmisEkle('c', c.id, 'degistir', once, c); }
       else { const n = {id:uid(), ...body, olusturma:Date.now(), ekleyen:kimBilgi()}; S.cariler.push(n); S.view='detail'; S.cariId=n.id; }
@@ -656,8 +663,8 @@ function cariSheet(c){
   });
 }
 
-function hareketSheet(cariId, h, yeniTur){
-  if (!h && yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', () => hareketSheet(cariId, h, yeniTur));
+function hareketSheet(cariId, h, yeniTur, yeniCariAd){
+  if (!h && yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', () => hareketSheet(cariId, h, yeniTur, yeniCariAd));
   if (h && yetkim() !== 'tam') return sifreSheet('Bu telefon kayıtları değiştiremez ve silemez.', () => hareketSheet(cariId, h, yeniTur));
   // Eski türleri yeni karşılıklarına çevir
   let t = h ? ({B:'S', A:'T'}[h.tur] || h.tur) : yeniTur;
@@ -670,7 +677,7 @@ function hareketSheet(cariId, h, yeniTur){
     : `<button class="alacak" data-t="T">Tahsilat<br><small style="font-weight:500">para aldınız</small></button><button class="borc" data-t="O">Ödeme<br><small style="font-weight:500">para verdiniz</small></button>`;
   sheet(`
     <h2>${h ? 'Hareketi düzenle' : TUR[t].ad}</h2>
-    <div class="h-cari">${esc((S.cariler.find(c=>c.id===cariId)||{}).ad||'')}</div>
+    <div class="h-cari">${esc(yeniCariAd ? yeniCariAd + ' (yeni cari)' : (S.cariler.find(c=>c.id===cariId)||{}).ad||'')}</div>
     ${h ? hIzDetay(h) : ''}
     <div class="seg">${segHtml}</div>
     ${grup==='mal' ? `
@@ -684,7 +691,7 @@ function hareketSheet(cariId, h, yeniTur){
     : `
       <label>Tutar (₺)<input id="f-tutar" class="big" inputmode="decimal" placeholder="0,00" value="${h?tl(h.tutar):''}" autocomplete="off"></label>
       <div><div class="lbl">Ödeme şekli</div><div class="seg4" id="f-odeme">${Object.entries(ODEME).map(([k,v])=>`<button type="button" data-v="${k}">${v}</button>`).join('')}</div></div>
-      <label>Açıklama<input id="f-acik" value="${esc(h?.aciklama)}" placeholder="örn. nakit, havale" autocomplete="off"></label>`}
+      <label>Açıklama<input id="f-acik" value="${esc(h?.aciklama)}" placeholder="örn. dekont no, çek no" autocomplete="off"></label>`}
     <label>Tarih<input id="f-tarih" type="date" value="${h?h.tarih:today()}"></label>
     <div class="err" id="f-err"></div>
     <div class="actions"><button class="btn ghost" id="f-cancel">Vazgeç</button><button class="btn" id="f-save">Kaydet</button></div>
@@ -693,7 +700,11 @@ function hareketSheet(cariId, h, yeniTur){
     const odSec = () => document.querySelectorAll('#f-odeme button').forEach(b => b.classList.toggle('on', b.dataset.v===odeme));
     document.querySelectorAll('#f-odeme button').forEach(b => b.onclick = () => { odeme = b.dataset.v; odSec(); }); odSec();
     const seg = () => document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.t===t));
-    document.querySelectorAll('.seg button').forEach(b => b.onclick = () => { t=b.dataset.t; seg(); }); seg();
+    document.querySelectorAll('.seg button').forEach(b => b.onclick = () => {
+      t = b.dataset.t; seg();
+      if (!h) $('.sheet h2').textContent = TUR[t].ad;
+      if (grup==='mal') { let degisti = false; kalemler.forEach(k => { if (!k._oto) return; const u = S.urunler.find(x => normAd(x.ad)===normAd(k.ad)); const f = u && (t==='L' ? (u.alisFiyat ?? u.satisFiyat) : (u.satisFiyat ?? u.alisFiyat)); if (f != null) { k.fiyat = fiyatYaz(f); degisti = true; } }); if (degisti) ciz(); }
+    }); seg();
 
     const satirTop = k => { const m = parseTL(k.miktar), f = parseTL(k.fiyat); return (m>0 && f>=0) ? m*f : 0; };
     const toplam = () => kalemler.reduce((s,k)=>s+satirTop(k),0);
@@ -708,7 +719,7 @@ function hareketSheet(cariId, h, yeniTur){
           <div class="k-row">
             <input class="k-miktar num" inputmode="decimal" placeholder="Adet" value="${k.miktar===''?'':esc(typeof k.miktar==='number'?sayi(k.miktar):k.miktar)}" aria-label="Miktar">
             <span class="k-x">×</span>
-            <input class="k-fiyat num" inputmode="decimal" placeholder="Birim ₺" value="${k.fiyat===''?'':esc(typeof k.fiyat==='number'?tl(k.fiyat):k.fiyat)}" aria-label="Birim fiyat">
+            <input class="k-fiyat num" inputmode="decimal" placeholder="Birim ₺" value="${k.fiyat===''?'':esc(typeof k.fiyat==='number'?fiyatYaz(k.fiyat):k.fiyat)}" aria-label="Birim fiyat">
             <span class="k-top num"></span>
             ${kalemler.length>1?`<button class="k-sil" aria-label="Kalemi sil">×</button>`:''}
           </div>
@@ -719,29 +730,40 @@ function hareketSheet(cariId, h, yeniTur){
           kalemler[i].ad = e.target.value;
           const u = S.urunler.find(x => normAd(x.ad)===normAd(e.target.value));
           const fiyat = u && (t==='L' ? (u.alisFiyat ?? u.satisFiyat) : (u.satisFiyat ?? u.alisFiyat));
-          if (u && fiyat!=null && String(kalemler[i].fiyat).trim()==='') {
-            kalemler[i].fiyat = tl(fiyat); el.querySelector('.k-fiyat').value = tl(fiyat);
+          if (u && fiyat!=null && (String(kalemler[i].fiyat).trim()==='' || kalemler[i]._oto)) {
+            kalemler[i].fiyat = fiyatYaz(fiyat); kalemler[i]._oto = true; el.querySelector('.k-fiyat').value = fiyatYaz(fiyat);
             if (String(kalemler[i].miktar).trim()==='') { kalemler[i].miktar = '1'; el.querySelector('.k-miktar').value = '1'; }
             guncelle(); el.querySelector('.k-miktar').select();
           }
         };
         el.querySelector('.k-miktar').oninput = e => { kalemler[i].miktar = e.target.value; guncelle(); };
-        el.querySelector('.k-fiyat').oninput = e => { kalemler[i].fiyat = e.target.value; guncelle(); };
+        el.querySelector('.k-fiyat').oninput = e => { kalemler[i].fiyat = e.target.value; kalemler[i]._oto = false; guncelle(); };
         const sil = el.querySelector('.k-sil'); if (sil) sil.onclick = () => { kalemler.splice(i,1); ciz(); };
       });
       guncelle();
     };
     if (grup==='mal') {
       ciz();
+      let vadeGun = null;
       document.querySelectorAll('.vade-chips button').forEach(b => b.onclick = () => {
-        const g = +b.dataset.g; $('#f-vade').value = g ? gunEkle($('#f-tarih').value || today(), g) : '';
+        const g = +b.dataset.g; vadeGun = g || null; $('#f-vade').value = g ? gunEkle($('#f-tarih').value || today(), g) : '';
       });
+      $('#f-tarih').addEventListener('change', () => { if (vadeGun && $('#f-tarih').value) $('#f-vade').value = gunEkle($('#f-tarih').value, vadeGun); });
       $('#k-ekle').onclick = () => { kalemler.push({ad:'', miktar:'', fiyat:''}); ciz(); const a=document.querySelectorAll('.k-ad'); a[a.length-1].focus(); };
       if (!h) document.querySelector('.k-ad').focus();
     } else if (!h) $('#f-tutar').focus();
 
     $('#f-cancel').onclick = close;
     const once = h ? temizJSON(h) : null;
+    // Gözden kaçan fazladan sıfır veya yanlış yıl için bir kez sorulur
+    let onaylandi = '';
+    const supheliOnay = (tutar, tarih) => {
+      const eskiMax = Math.max(0, ...S.hareketler.filter(x => x.cariId===cariId && x !== h).map(x => x.tutar));
+      const neden = tutar >= 1e7 ? 'Tutar çok büyük' : (eskiMax > 0 && tutar > 20*eskiMax && tutar >= 10000) ? 'Tutar bu carinin önceki kayıtlarından çok büyük' : tarih > gunEkle(today(), 31) ? 'Tarih bir aydan daha ileride' : tarih < '2000-01-01' ? 'Tarih çok eski' : '';
+      const anahtar = tutar + '|' + tarih;
+      if (!neden || onaylandi === anahtar) return true;
+      onaylandi = anahtar; $('#f-err').textContent = `${neden}: ${tl(tutar)} ₺ · ${trDate(tarih)}. Doğruysa Kaydet'e tekrar basın.`; return false;
+    };
     $('#f-save').onclick = () => {
       const tarih = $('#f-tarih').value;
       if (!tarih) { $('#f-err').textContent='Tarih seçin.'; return; }
@@ -756,19 +778,26 @@ function hareketSheet(cariId, h, yeniTur){
           const m = parseTL(k.miktar), f = parseTL(k.fiyat);
           if (!(m>0)) { $('#f-err').textContent=`“${k.ad||'Kalem'}” için adet / miktar yazın.`; return; }
           if (!(f>=0) || String(k.fiyat).trim()==='') { $('#f-err').textContent=`“${k.ad||'Kalem'}” için birim fiyat yazın.`; return; }
-          temiz.push({ad:String(k.ad).trim(), miktar:m, fiyat:Math.round(f*100)/100});
+          temiz.push({ad:String(k.ad).trim(), miktar:m, fiyat:Math.round(f*10000)/10000});
         }
         const tutar = Math.round(temiz.reduce((s,k)=>s+k.miktar*k.fiyat,0)*100)/100;
         if (!(tutar>0)) { $('#f-err').textContent='Toplam sıfır olamaz.'; return; }
         const vade = $('#f-vade').value;
         if (vade && vade < tarih) { $('#f-err').textContent='Vade, işlem tarihinden önce olamaz.'; return; }
+        if (!supheliOnay(tutar, tarih)) return;
         body = { cariId, tur:t, tutar, kalemler:temiz, aciklama:$('#f-acik').value.trim(), tarih, vade };
-        urunOgren(temiz, t);
+        if (!h || tarih >= gunEkle(today(), -7)) urunOgren(temiz, t);
       } else {
         const tutar = parseTL($('#f-tutar').value);
         if (!(tutar>0)) { $('#f-err').textContent='Sıfırdan büyük bir tutar yazın (örn. 1.250,50).'; return; }
+        if (!supheliOnay(tutar, tarih)) return;
         body = { cariId, tur:t, tutar:Math.round(tutar*100)/100, aciklama:$('#f-acik').value.trim(), tarih, odeme };
         if (h) delete h.kalemler;
+      }
+      if (yeniCariAd) {
+        let c = S.cariler.find(x => normAd(x.ad) === normAd(yeniCariAd));
+        if (!c) { c = {id:uid(), ad:yeniCariAd, telefon:'', adres:'', notlar:'', olusturma:Date.now(), ekleyen:kimBilgi()}; S.cariler.push(c); }
+        cariId = c.id; body.cariId = c.id;
       }
       if (h) { Object.assign(h, body); h.degistiren = kimBilgi(); gecmisEkle('h', h.id, 'degistir', once, h); }
       else S.hareketler.push({id:uid(), ...body, olusturma:Date.now(), ekleyen:kimBilgi()});
@@ -779,7 +808,7 @@ function hareketSheet(cariId, h, yeniTur){
       $('#f-del2').onclick = () => {
         if (kapaliMi(h.tarih) && !kilitAcik()) return sifreSor($('#f-err'), '🔒 Bu gün kapatıldı. Silmek için yönetici şifresi gerekir.', () => $('#f-del2').click());
         gecmisEkle('h', h.id, 'sil', h, null);
-        S.hareketler = S.hareketler.filter(x=>x.id!==h.id); if (save()) { close(); toast('Silindi · geçmişten geri getirilebilir'); }
+        S.hareketler = S.hareketler.filter(x=>x.id!==h.id); if (save()) { close(); toast('Silindi · Yedek › Yönetim › Değişiklik geçmişi\'nden geri getirilebilir'); }
       };
     };
   });
@@ -796,7 +825,7 @@ function raporSheet(bas, son){
   hs.forEach(h => { const k = ({B:'S',A:'T'})[h.tur]||h.tur; if (k in top) top[k]+=h.tutar; });
   const urunTop = {};
   hs.filter(h => ['S','B','L'].includes(h.tur)).forEach(h => (h.kalemler||[]).forEach(k => {
-    const key = (h.tur==='L'?'L':'S') + '|' + (k.ad||'Adsız');
+    const key = (h.tur==='L'?'L':'S') + '|' + normAd(k.ad||'Adsız');
     urunTop[key] = urunTop[key] || {ad:k.ad||'Adsız', tur:h.tur==='L'?'Alış':'Satış', miktar:0, tutar:0};
     urunTop[key].miktar += k.miktar; urunTop[key].tutar += k.miktar*k.fiyat;
   }));
@@ -916,7 +945,7 @@ function pdfOlustur(sayfalar){ // sayfalar: [{bytes:Uint8Array, w, h}]
 // olcu:true → sadece sayfa sayısını bulur (küçük tuval). sayfaBitti(tuval) her sayfa bitince çağrılır.
 async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}={}){
   const W = 1240, H = 1754, M = 90, FONT = '-apple-system, "Helvetica Neue", Helvetica, Arial, sans-serif';
-  const RENK = {ink:'#1b2230', muted:'#66707f', line:'#d9dfe8', accent:'#1e4f91', borc:'#b3261e', alacak:'#1b6e3c', zebra:'#f3f5f9'};
+  const RENK = {ink:'#1d221f', muted:'#68716b', line:'#d9ddd6', accent:'#1f5f4a', borc:'#b3261e', alacak:'#1b6e3c', zebra:'#f4f6f2'};
   let sayfaNo = 0;
   let cv, x, y;
   const f = (px, w='400') => `${w} ${px}px ${FONT}`;
@@ -972,9 +1001,9 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}=
   for (let i = 0; i < rows.length; i++) {
     const h = rows[i];
     const kalemler = h.kalemler || [];
-    const satirH = 58 + kalemler.length*34 + (h.odeme ? 0 : 0);
+    const satirH = 58 + Math.min(kalemler.length, 3)*34;   // başlık ilk kalemlerle birlikte kalır; uzun kalem listesi sayfalara bölünür
     if (y + satirH > H - 120) { await yeniSayfa(false); }
-    if (i % 2 === 0) { x.fillStyle = RENK.zebra; x.fillRect(M, y, W-2*M, satirH); }
+    if (i % 2 === 0) { x.fillStyle = RENK.zebra; x.fillRect(M, y, W-2*M, 58); }
     const t = tur(h), arti = t.isaret > 0;
     const baslik = [t.ad, h.odeme && ODEME[h.odeme] ? ODEME[h.odeme] : '', h.aciklama, h.vade ? `vade ${trDate(h.vade)}` : ''].filter(Boolean).join(' · ');
     yaz(trDate(h.tarih), K.tarih+14, y+38, {font:f(23)});
@@ -982,8 +1011,14 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null}=
     yaz(arti ? tl(h.tutar) : '', K.borc, y+38, {font:f(23), renk:RENK.borc, hiza:'right'});
     yaz(arti ? '' : tl(h.tutar), K.alacak, y+38, {font:f(23), renk:RENK.alacak, hiza:'right'});
     yaz(tl(h.run), K.bakiye-14, y+38, {font:f(23,'700'), hiza:'right'});
-    kalemler.forEach((k, j) => yaz(`${k.ad||'Kalem'}   ${sayi(k.miktar)} × ${tl(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`, K.acik+20, y+38+34*(j+1), {font:f(20), renk:RENK.muted, max:K.borc-K.acik-40}));
-    y += satirH;
+    y += 58;
+    for (const k of kalemler) {
+      if (y + 34 > H - 120) await yeniSayfa(false);
+      if (i % 2 === 0) { x.fillStyle = RENK.zebra; x.fillRect(M, y-14, W-2*M, 34); }
+      yaz(`${k.ad||'Kalem'}   ${sayi(k.miktar)} × ${fiyatYaz(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`, K.acik+20, y+14, {font:f(20), renk:RENK.muted, max:K.borc-K.acik-40});
+      y += 34;
+    }
+    if (kalemler.length) y += 10;
   }
   x.fillStyle = RENK.line; x.fillRect(M, y+4, W-2*M, 2);
   // en alt satır: güncel bakiye
@@ -1029,7 +1064,7 @@ function sonrakiTarih(iso, tekrar){
 function yaklasanHatirlaticilar(){
   const bugun = today();
   return S.hatirlaticilar.filter(r => !r.tamam).map(r => ({...r, kalan: gunFark(r.tarih, bugun)}))
-    .filter(r => r.kalan <= Math.max(7, r.onceGun||3)).sort((a,b)=>a.kalan-b.kalan);
+    .filter(r => r.kalan <= (r.onceGun||3)).sort((a,b)=>a.kalan-b.kalan);
 }
 const kalanYazi = k => k < 0 ? `${-k} gün geçti` : k === 0 ? 'Bugün son gün' : k === 1 ? 'Yarın son gün' : `${k} gün kaldı`;
 
@@ -1174,38 +1209,74 @@ function kayitHaritasi(){
   return m;
 }
 const temizJSON = v => JSON.parse(JSON.stringify(v)); // undefined alanları atar
+// Buluttaki son bilinen durumun kısa özeti telefonda saklanır: henüz gönderilmemiş yerel değişiklikler ilk bağlantıda kaybolmasın
+const SON_KEY = KEY + '.son';
+const ozet = s => { let h = 2166136261; for (let i = 0; i < s.length; i++) { h ^= s.charCodeAt(i); h = Math.imul(h, 16777619); } return (h>>>0).toString(36) + '.' + s.length.toString(36); };
+function sonKaydet(){ try { const m = {}; for (const [id, j] of Object.entries(BULUT.son)) m[id] = ozet(j); localStorage.setItem(SON_KEY, JSON.stringify({kod:kodTemiz(S.ayarlar.defterKod), m})); } catch(e){} }
+function sonOku(){ try { const x = JSON.parse(localStorage.getItem(SON_KEY) || 'null'); return x && x.kod === kodTemiz(S.ayarlar.defterKod) ? (x.m || {}) : null; } catch(e){ return null; } }
+function sonSifirla(){ try { localStorage.setItem(SON_KEY, JSON.stringify({kod:kodTemiz(S.ayarlar.defterKod), m:{}})); } catch(e){} }
 const kayitlarRef = () => BULUT.db.collection('defterler').doc(kodTemiz(S.ayarlar.defterKod)).collection('kayitlar');
 
 // Yerel değişiklikleri buluta yazar (yalnızca değişenleri)
 function bulutGonder(){
-  if (BULUT.durum==='kapali' || !BULUT.db || !S.ayarlar.defterKod) return;
+  if (BULUT.durum==='kapali' || !BULUT.db || !S.ayarlar.defterKod || !BULUT.hazir || S.salt) return;
   const simdi = kayitHaritasi(), yazilacak = [];
   for (const [id, k] of Object.entries(simdi)) { const j = JSON.stringify(k.veri); if (BULUT.son[id] !== j) { yazilacak.push(['set', id, k]); BULUT.son[id] = j; } }
   for (const id of Object.keys(BULUT.son)) if (!simdi[id]) { yazilacak.push(['sil', id]); delete BULUT.son[id]; }
   if (!yazilacak.length) return;
   const ref = kayitlarRef(), ts = firebase.firestore.FieldValue.serverTimestamp();
   for (let i = 0; i < yazilacak.length; i += 400) {
-    const b = BULUT.db.batch();
-    yazilacak.slice(i, i+400).forEach(([op, id, k]) => op==='set' ? b.set(ref.doc(id), {tip:k.tip, veri:temizJSON(k.veri), t:ts, cihaz:BULUT.cihaz}) : b.delete(ref.doc(id)));
-    b.commit().catch(e => { BULUT.hata = e.code || 'yazma'; durumGoster(); });
+    const b = BULUT.db.batch(), parca = yazilacak.slice(i, i+400);
+    parca.forEach(([op, id, k]) => op==='set' ? b.set(ref.doc(id), {tip:k.tip, veri:temizJSON(k.veri), t:ts, cihaz:BULUT.cihaz}) : b.delete(ref.doc(id)));
+    b.commit().then(sonKaydet).catch(e => {
+      // gönderilemeyenler bir sonraki denemede yeniden gönderilir
+      parca.forEach(([op, id]) => { if (op==='set') delete BULUT.son[id]; else BULUT.son[id] = '"silinecek"'; });
+      BULUT.hata = e.code || 'yazma'; durumGoster();
+      clearTimeout(BULUT.tekrar); BULUT.tekrar = setTimeout(() => { try { bulutGonder(); } catch(e2){} }, 30000);
+    });
   }
 }
 
 function bulutUygula(snap){
-  const dizi = {}, son = {}; let yon = null;
-  Object.keys(TIPLER).forEach(t => dizi[t] = []);
-  snap.docs.forEach(d => { const x = d.data(); if (!x || !x.veri) return; son[d.id] = JSON.stringify(x.veri);
-    if (x.tip === 'yonetim') yon = x.veri; else dizi[x.tip]?.push(x.veri); });
+  // Telefonun önbelleğinden gelen (sunucuya ulaşmamış) görüntü uygulanmaz; telefondaki kayıtlar zaten günceldir
+  if (snap.metadata.fromCache) return;
+  const bulut = {};
+  snap.docs.forEach(d => { const x = d.data(); if (x && x.veri && (x.tip === 'yonetim' || TIPLER[x.tip])) bulut[d.id] = {tip:x.tip, veri:x.veri, j:JSON.stringify(x.veri)}; });
+  const yerel = kayitHaritasi();
+  const sonuc = {}; let bekleyen = false;
+  for (const [id, b] of Object.entries(bulut)) sonuc[id] = b;
+  // İlk bağlantıda: internet yokken ya da bulut hazır olmadan yapılan değişiklikler korunur ve gönderilir
+  const eski = BULUT.hazir ? null : sonOku();
+  if (eski) {
+    for (const [id, k] of Object.entries(yerel)) {
+      const yj = JSON.stringify(k.veri), b = bulut[id], yerelDegisti = eski[id] !== ozet(yj);
+      if (b) { if (b.j !== yj && yerelDegisti && eski[id] === ozet(b.j)) { sonuc[id] = k; bekleyen = true; } }
+      else if (!eski[id]) { sonuc[id] = k; bekleyen = true; }          // hiç gönderilmemiş yeni kayıt
+    }
+    for (const id of Object.keys(bulut)) if (!yerel[id] && eski[id] && eski[id] === ozet(bulut[id].j)) { delete sonuc[id]; bekleyen = true; } // bu telefonda silinmiş
+  }
+  // Aynı kayıt aynı nesne olarak kalır: açık bir formda yapılan düzenleme boşa gitmez
+  const eskiNesne = {}; for (const [id, k] of Object.entries(yerel)) eskiNesne[id] = k.veri;
+  const dizi = {}; let yon = null; Object.keys(TIPLER).forEach(t => dizi[t] = []);
+  for (const [id, k] of Object.entries(sonuc)) {
+    let v = k.veri; const o = eskiNesne[id];
+    if (k.tip !== 'yonetim' && o && o !== v && typeof o === 'object') { for (const key of Object.keys(o)) if (!(key in v)) delete o[key]; Object.assign(o, v); v = o; }
+    if (k.tip === 'yonetim') yon = v; else dizi[k.tip].push(v);
+  }
   for (const [tip, [, alan]] of Object.entries(TIPLER)) S[alan] = dizi[tip];
-  S.yonetim = yon || {}; BULUT.son = son;
+  S.yonetim = yon || {};
+  BULUT.son = {}; for (const [id, b] of Object.entries(bulut)) BULUT.son[id] = b.j;
+  BULUT.hazir = true;
   yerelKaydet();
-  if (!snap.metadata.fromCache) uyeKaydol();
+  if (bekleyen) bulutGonder(); else sonKaydet();
+  uyeKaydol();
   if (testVarMi()) { testSil(); save(); }
   if (!$('#sheetHost').innerHTML) render();
 }
 
 function abonelikBaslat(){
   if (BULUT.abone) BULUT.abone();
+  BULUT.hazir = false;
   BULUT.durum = 'baglaniyor'; durumGoster();
   BULUT.abone = kayitlarRef().onSnapshot({includeMetadataChanges:true}, snap => {
     BULUT.durum = snap.metadata.fromCache ? 'cevrimdisi' : (snap.metadata.hasPendingWrites ? 'gonderiyor' : 'bagli');
@@ -1255,7 +1326,7 @@ function ortakDefterSheet(adim){
       $('#k-paylas').onclick = () => paylas({text:`Cari Defteri ortak defter kodu:\n${kodGoster(kod)}\n\nUygulama: ${location.origin}${location.pathname}\nUygulamada Yedek → Ortak defter → Deftere katıl'a basıp bu kodu yapıştırın.`, title:'Defter kodu'});
       $('#k-ayril').onclick = () => {
         $('#ayrWrap').innerHTML = `<div style="width:100%;display:flex;flex-direction:column;gap:8px"><span class="err">Kayıtlar bu telefonda kalır ama artık eşitlenmez. Ortak defterdeki kayıtlar silinmez.</span><button class="btn borc" id="k-ayril2">Evet, ayır</button></div>`;
-        $('#k-ayril2').onclick = () => { if (BULUT.abone) BULUT.abone(); BULUT.abone=null; BULUT.durum='kapali'; BULUT.son={}; delete S.ayarlar.defterKod; yerelKaydet(); close(); toast('Ortak defterden ayrıldı'); };
+        $('#k-ayril2').onclick = () => { if (BULUT.abone) BULUT.abone(); BULUT.abone=null; BULUT.durum='kapali'; BULUT.son={}; BULUT.hazir=false; delete S.ayarlar.defterKod; S.ayarlar.otoKapali = true; yerelKaydet(); close(); toast('Ortak defterden ayrıldı'); };
       };
     });
     return;
@@ -1264,7 +1335,7 @@ function ortakDefterSheet(adim){
     sheet(`
       <h2>Deftere katıl</h2>
       <p>Diğer telefonda <b>Yedek → Ortak defter → Kodu kopyala</b> deyip kodu bu telefona gönderin, sonra buraya yapıştırın.</p>
-      <label>Defter kodu<input id="k-kod" class="num" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX"></label>
+      <label>Defter kodu<input id="k-kod" class="num" autocapitalize="characters" autocomplete="off" placeholder="XXXX-XXXX-XXXX-XXXX-XXXX-XXXX" value="${esc(kodGoster(BULUT.kodOneri||''))}"></label>
       <label>Bu telefonun adı<input id="k-ad" value="${esc(S.ayarlar.cihazAd||'')}" placeholder="örn. Ali'nin telefonu" autocomplete="off"></label>
       <div class="err" id="f-err"></div>
       <div class="actions"><button class="btn ghost" id="k-geri">Geri</button><button class="btn" id="k-baglan">Bağlan</button></div>`, close => {
@@ -1281,7 +1352,7 @@ function ortakDefterSheet(adim){
           const ref = BULUT.db.collection('defterler').doc(k).collection('kayitlar');
           const snap = await ref.get({source:'server'});
           if (snap.empty) { $('#f-err').textContent = 'Bu kodla bir defter bulunamadı. Kodu kontrol edin.'; $('#k-baglan').disabled = false; return; }
-          const yerelVar = S.cariler.length + S.hareketler.length;
+          const yerelVar = S.cariler.length + S.hareketler.length + S.urunler.length + S.hatirlaticilar.length;
           const baglan = birlestir => {
             const uzak = {}, uzakVeri = {};
             snap.docs.forEach(d => { const x = d.data(); if (x && x.veri) { uzak[d.id] = JSON.stringify(x.veri); uzakVeri[d.id] = x; } });
@@ -1291,15 +1362,15 @@ function ortakDefterSheet(adim){
             Object.entries(uzakVeri).forEach(([id, x]) => { if (x.tip === 'yonetim') { yon = x.veri; return; } if (!yerel[id]) dizi[x.tip]?.push(x.veri); }); // ortak defterdekiler
             for (const [tip, [, alan]] of Object.entries(TIPLER)) S[alan] = dizi[tip];
             S.yonetim = yon || {};
-            S.ayarlar.defterKod = k; BULUT.son = uzak; BULUT.durum = 'baglaniyor';
-            yerelKaydet(); bulutGonder(); abonelikBaslat(); close(); toast('Ortak deftere bağlandı');
+            S.ayarlar.defterKod = k; delete S.ayarlar.otoKapali; BULUT.son = uzak; BULUT.durum = 'baglaniyor'; sonSifirla();
+            yerelKaydet(); abonelikBaslat(); close(); toast('Ortak deftere bağlandı');
           };
           if (!yerelVar) return baglan(false);
           $('#f-err').innerHTML = `<span style="color:var(--fg)">Ortak defterde ${snap.size} kayıt var. Bu telefonda da ${yerelVar} cari/hareket var.</span>
             <button class="btn" id="k-birles" style="margin-top:8px;width:100%">Bu telefondakileri de ekle</button>
             <button class="btn ghost" id="k-sadece" style="margin-top:8px;width:100%">Sadece ortak defteri kullan</button>`;
           $('#k-birles').onclick = () => baglan(true);
-          $('#k-sadece').onclick = () => baglan(false);
+          $('#k-sadece').onclick = () => { otoYedekZorla(); baglan(false); };
         } catch(e){ $('#f-err').textContent = hataYazi(e.code || (e.message==='yuklenemedi'?'internet':e.message)); $('#k-baglan').disabled = false; }
       };
     });
@@ -1323,8 +1394,9 @@ function ortakDefterSheet(adim){
       $('#k-yeni').disabled = true; $('#f-err').innerHTML = '<span style="color:var(--muted)">Hazırlanıyor…</span>';
       try {
         await firebaseHazirla();
-        S.ayarlar.defterKod = yeniKod(); BULUT.son = {}; BULUT.durum = 'baglaniyor';
-        uyeKaydol(); yerelKaydet(); bulutGonder(); abonelikBaslat();
+        if (!sahipMi()) { S.yonetim = {}; S.uyeler = []; }
+        S.ayarlar.defterKod = yeniKod(); delete S.ayarlar.otoKapali; BULUT.son = {}; BULUT.durum = 'baglaniyor'; sonSifirla();
+        uyeKaydol(); yerelKaydet(); abonelikBaslat();
         ortakDefterSheet();
       } catch(e){ delete S.ayarlar.defterKod; $('#f-err').textContent = hataYazi(e.code || (e.message==='yuklenemedi'?'internet':e.message)); $('#k-yeni').disabled = false; }
     };
@@ -1335,20 +1407,21 @@ function ortakDefterSheet(adim){
 // Safari sekmesinde açılmaz (ana ekran uygulamasından ayrı bir kutu); boş telefonda açılmaz (önce eski kayıtları geri getirebilsin).
 let otoBulutDeniyor = false;
 async function otoOrtakDefter(){
-  if (otoBulutDeniyor || safariMi || !FIREBASE_CONFIG || S.ayarlar.defterKod) return;
+  if (otoBulutDeniyor || safariMi || !FIREBASE_CONFIG || S.ayarlar.defterKod || S.ayarlar.otoKapali || S.salt) return;
   if (!S.cariler.length && !S.hareketler.length) return;
   if (navigator.onLine === false) return;
   otoBulutDeniyor = true;
   try {
     await firebaseHazirla();
     if (S.ayarlar.defterKod) return;
-    S.ayarlar.defterKod = yeniKod(); BULUT.son = {}; BULUT.durum = 'baglaniyor';
-    uyeKaydol(); yerelKaydet(); bulutGonder(); abonelikBaslat(); render();
+    if (!sahipMi()) { S.yonetim = {}; S.uyeler = []; }
+    S.ayarlar.defterKod = yeniKod(); BULUT.son = {}; BULUT.durum = 'baglaniyor'; sonSifirla();
+    uyeKaydol(); yerelKaydet(); abonelikBaslat(); render();
     toast('Kayıtlarınız artık internette de saklanıyor');
   } catch(e){ delete S.ayarlar.defterKod; yerelKaydet(); }
   finally { otoBulutDeniyor = false; }
 }
-window.addEventListener('online', () => otoOrtakDefter());
+window.addEventListener('online', () => { if (S.ayarlar.defterKod && !BULUT.db) bulutBaglan(); else otoOrtakDefter(); });
 
 // ---------- yönetim: kim yazdı, değişiklik geçmişi, yetkiler, gün sonu kapanışı
 // Bu kurallar uygulamanın içinde uygulanır.
@@ -1431,6 +1504,7 @@ function farkYazi(g){
     return 'değiştirdi: ' + (f.join(', ') || 'değişiklik yok');
   }
   if (g.islem === 'sil') return `cariyi sildi: ${(a.cari||{}).ad||''} (${(a.hareketler||[]).length} hareketiyle)`;
+  if (g.islem === 'geri') return `cariyi geri getirdi: ${b.ad||''}`;
   if ((a.ad||'') !== (b.ad||'')) f.push(`ad “${a.ad}” → “${b.ad}”`);
   if ((a.telefon||'') !== (b.telefon||'')) f.push('telefon değişti');
   if ((a.adres||'') !== (b.adres||'')) f.push('adres değişti');
@@ -1453,6 +1527,7 @@ function gecmisSheet(kayitId){
       ${gecmisCari(g) ? `<small>${esc(gecmisCari(g))}</small>` : ''}
       <span class="${g.islem==='sil'?'c-borc':''}">${esc(farkYazi(g))}</span>
       ${g.tur==='h' && g.islem==='sil' && g.once && !S.hareketler.some(x => x.id===g.kayitId) ? `<button class="btn ghost sm" data-geri="${esc(g.id)}">Geri getir</button>` : ''}
+      ${g.tur==='c' && g.islem==='sil' && g.once && g.once.cari && !S.cariler.some(x => x.id===g.kayitId) ? `<button class="btn ghost sm" data-cgeri="${esc(g.id)}">Cariyi hareketleriyle geri getir</button>` : ''}
     </div>`).join('') || '<div class="empty" style="padding:14px">Henüz değişiklik yok.</div>'}</div>
     <div class="err" id="f-err"></div>
     <button class="btn ghost" id="f-cancel">Kapat</button>`, close => {
@@ -1466,6 +1541,18 @@ function gecmisSheet(kayitId){
         if (save()) { toast('Geri getirildi'); gecmisSheet(kayitId); }
       };
       if (yetkim() !== 'tam' || (kapaliMi(g.once.tarih) && !kilitAcik())) return sifreSor($('#f-err'), 'Geri getirmek için yönetici şifresi gerekir.', geri);
+      geri();
+    });
+    document.querySelectorAll('[data-cgeri]').forEach(b => b.onclick = () => {
+      const g = S.gecmis.find(x => x.id === b.dataset.cgeri); if (!g) return;
+      const geri = () => {
+        if (S.cariler.some(x => x.id === g.kayitId)) return;
+        S.cariler.push(temizJSON(g.once.cari));
+        (g.once.hareketler||[]).forEach(h => { if (!S.hareketler.some(x => x.id === h.id)) S.hareketler.push(temizJSON(h)); });
+        gecmisEkle('c', g.kayitId, 'geri', null, g.once.cari);
+        if (save()) { toast('Cari geri getirildi'); gecmisSheet(kayitId); }
+      };
+      if (yetkim() !== 'tam' && !kilitAcik()) return sifreSor($('#f-err'), 'Geri getirmek için yönetici şifresi gerekir.', geri);
       geri();
     });
   });
@@ -1586,7 +1673,7 @@ async function paylas({text, file, title}){
     if (text && navigator.share) { await navigator.share({text, title}); return 'ok'; }
   } catch(e){ if (e && e.name==='AbortError') return 'iptal'; }
   if (file) { const a=document.createElement('a'); a.href=URL.createObjectURL(file); a.download=file.name; document.body.appendChild(a); a.click(); setTimeout(()=>{URL.revokeObjectURL(a.href); a.remove();},1000); return 'ok'; }
-  try { await navigator.clipboard.writeText(text); toast('Ekstre kopyalandı'); return 'ok'; } catch(e){ return 'hata'; }
+  try { await navigator.clipboard.writeText(text); toast('Panoya kopyalandı'); return 'ok'; } catch(e){ return 'hata'; }
 }
 
 function ekstreGonder(c, rows){
@@ -1609,10 +1696,17 @@ async function yedekAl(eposta){
   const r = await paylas({file, title:`Cari yedeği ${trDate(stamp)}`});
   if (r==='ok') { S.sonYedek = Date.now(); save(); render(); toast(eposta && S.ayarlar.eposta ? 'Mail\'i seçin, alıcıya adresinizi yapıştırın' : 'Yedek hazır. Dosyalar\'a veya WhatsApp\'a kaydedin.'); }
 }
-const veriPaketi = () => ({uygulama:'CariDefteri', surum:2, tarih:new Date().toISOString(), cariler:S.cariler, hareketler:S.hareketler, urunler:S.urunler, hatirlaticilar:S.hatirlaticilar, gecmis:S.gecmis, yonetim:S.yonetim});
+const veriPaketi = () => ({uygulama:'CariDefteri', surum:2, tarih:new Date().toISOString(), cariler:S.cariler, hareketler:S.hareketler, urunler:S.urunler, hatirlaticilar:S.hatirlaticilar, gecmis:S.gecmis, yonetim:S.yonetim, defterKod:S.ayarlar.defterKod||''});
 
 // Her gün ilk açılışta kayıtların bir kopyası telefonda saklanır (son 7 gün)
 const OTO_KEY = KEY + '.oto';
+// Büyük bir değişiklikten (yedek yükleme, deftere katılma) önce o anki kayıtların kopyası alınır
+function otoYedekZorla(){
+  if (!S.cariler.length && !S.hareketler.length) return;
+  const liste = otoYedekler(); liste.push({gun:today(), veri:temizJSON(veriPaketi())});
+  while (liste.length > 8) liste.shift();
+  try { localStorage.setItem(OTO_KEY, JSON.stringify(liste)); } catch(e){ try { localStorage.setItem(OTO_KEY, JSON.stringify(liste.slice(-2))); } catch(e2){} }
+}
 function otoYedekler(){ try { return JSON.parse(localStorage.getItem(OTO_KEY) || '[]'); } catch(e){ return []; } }
 function otoYedekAl(){
   if (!S.cariler.length && !S.hareketler.length) return;
@@ -1685,8 +1779,12 @@ function yukleVeri(d, close, kaynak){
   const yeniHar = d.hareketler.filter(h => !S.hareketler.some(x=>x.id===h.id)).length;
   err.innerHTML = `<span style="color:var(--fg)">${esc(kaynak)}: ${d.cariler.length} cari, ${d.hareketler.length} hareket. Bunlardan <b>${yeniCari} cari, ${yeniHar} hareket</b> şu an bu telefonda yok.</span>
     <button class="btn" id="b-birles" style="margin-top:8px;width:100%">Birleştir (iki taraf da kalsın)</button>
-    <button class="btn danger" id="b-onay" style="margin-top:8px;width:100%">Şu ankilerin yerine geçir</button>`;
+    <button class="btn danger" id="b-onay" style="margin-top:8px;width:100%">Şu ankilerin yerine geçir</button>
+    ${d.defterKod && !S.ayarlar.defterKod ? `<p style="margin-top:10px">Bu yedek bir ortak deftere aitti. Kayıtların internetteki en güncel haline ulaşmak için o deftere katılabilirsiniz:</p><button class="btn ghost" id="b-katil" style="width:100%">Bu yedeğin ortak defterine katıl</button>` : ''}`;
+  if ($('#b-katil')) $('#b-katil').onclick = () => { BULUT.kodOneri = d.defterKod; ortakDefterSheet('katil'); };
   $('#b-birles').onclick = () => {
+    if (yetkim() !== 'tam' && !kilitAcik()) return sifreSor($('#f-err'), 'Yedekten kayıt eklemek için yönetici şifresi gerekir.', () => $('#b-birles').click());
+    otoYedekZorla();
     d.cariler.forEach(c => { if (!S.cariler.some(x=>x.id===c.id)) S.cariler.push(c); });
     d.hareketler.forEach(h => { if (!S.hareketler.some(x=>x.id===h.id)) S.hareketler.push(h); });
     (d.hatirlaticilar||[]).forEach(h => { if (!S.hatirlaticilar.some(x=>x.id===h.id)) S.hatirlaticilar.push(h); });
@@ -1699,8 +1797,8 @@ function yukleVeri(d, close, kaynak){
   };
   $('#b-onay').onclick = () => {
     if ((yetkim() !== 'tam' || S.yonetim.kapanis) && !kilitAcik()) return sifreSor($('#f-err'), 'Tüm kayıtları değiştirmek için yönetici şifresi gerekir.', () => yukleVeri(d, close, kaynak));
-    $('#b-onay').outerHTML = `<button class="btn borc" id="b-onay2" style="margin-top:8px;width:100%">Emin misiniz? Şu anki ${S.hareketler.length} hareket silinecek</button>`;
-    $('#b-onay2').onclick = () => { S.cariler=d.cariler; S.hareketler=d.hareketler; S.urunler=d.urunler||[]; S.hatirlaticilar=d.hatirlaticilar||[]; if (d.gecmis) S.gecmis=d.gecmis; if (d.yonetim && !S.yonetim.sifre) S.yonetim=d.yonetim; gecmisEkle('y', 'yedek', 'yedekten geri yükledi', null, null); S.view='list'; if (save()) { close(); toast('Geri yüklendi'); } };
+    $('#b-onay').outerHTML = `<button class="btn borc" id="b-onay2" style="margin-top:8px;width:100%">Emin misiniz? Şu anki ${S.hareketler.length} hareket silinecek${S.ayarlar.defterKod ? ' (ortak defterdeki bütün telefonlarda da)' : ''}. Silinmeden önce bir kopyası otomatik kopyalara eklenir.</button>`;
+    $('#b-onay2').onclick = () => { otoYedekZorla(); S.cariler=d.cariler; S.hareketler=d.hareketler; S.urunler=d.urunler||[]; S.hatirlaticilar=d.hatirlaticilar||[]; (d.gecmis||[]).forEach(g => { if (!S.gecmis.some(x=>x.id===g.id)) S.gecmis.push(g); }); if (d.yonetim && !S.yonetim.sifre) S.yonetim=d.yonetim; gecmisEkle('y', 'yedek', 'yedekten geri yükledi', null, null); S.view='list'; if (save()) { close(); toast('Geri yüklendi'); } };
   };
 }
 
@@ -1724,6 +1822,7 @@ if ('serviceWorker' in navigator && location.protocol.startsWith('http')) {
   navigator.serviceWorker.register('sw.js', {updateViaCache:'none'}).then(reg => {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') return;
+      try { otoYedekAl(); } catch(e){}
       if (yenileBekliyor) return yenile();
       reg.update().catch(()=>{});
     });
