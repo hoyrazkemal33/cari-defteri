@@ -647,6 +647,8 @@ const SAYI_SOZ = Object.assign(Object.create(null), {'sıfır':0,'bir':1,'iki':2
 const BIRIM = /^(ton|kilo|kg|kilogram|gram|adet|tane|metre|mt|paket|koli|çuval|litre|lt|torba|palet|boy|parça|kasa|teneke|bidon|top|rulo|sandık|kamyon|tır)/;
 const BIRIM_FIYAT = /^(tanesi|tanesini|adedi|tonu|tonunu|kilosu|kilosunu|metresi|paketi|kolisi|çuvalı|litresi|torbası|paleti|boyu|kasası|birim|fiyatı|fiyat|fiyatından|tanesinden|tonundan|kilosundan)/;
 const SES_DUR = new Set(['ve','de','da','bir','tane','adet','lira','tl','liralık','gün','vade','vadeli','kdv','kdvli','kdv\'li','sattım','aldım','sattık','aldık','olarak','için','ile','toplam','fiyat','fiyatı','tanesi','tonu','kilosu','dan','den','ya','a','e']);
+const sesNorm = s => normAd(s).replace(/â/g,'a').replace(/î/g,'i').replace(/û/g,'u').replace(/\s+/g,' ');
+const cariAdlari = c => [c.ad, ...String(c.baskaAdlar||'').split(',')].map(s => String(s||'').trim()).filter(Boolean);
 function sesCoz(metin){
   const ham = String(metin||'').replace(/[’`´]/g,"'").replace(/(\d)\s*%|%\s*(\d)/g,(m,a,b)=>a?a+' yüzde':'yüzde '+b);
   const kucuk = ham.toLocaleLowerCase('tr');
@@ -694,15 +696,49 @@ function sesCoz(metin){
   else if (/havale|eft|banka|iban|hesaba/.test(kucuk)) r.odeme = 'havale';
   else if (/(^|\s)çek|senet/.test(kucuk)) r.odeme = 'cek';
   else if (/nakit|elden|peşin/.test(kucuk)) r.odeme = 'nakit';
-  // cari: kayıtlı adlardan en uygun olanı; yoksa kesme işaretli ilk kelime (Ahmet'e, Mehmet'ten)
-  let enIyi = 0;
-  for (const c of S.cariler) {
-    const n = normAd(c.ad); if (!n) continue;
-    let puan = kucuk.includes(n) ? 100 + n.length : 0;
-    if (!puan) { const ilk = n.split(/\s+/)[0]; if (ilk.length >= 3 && tok.some(t => t.startsWith(ilk))) puan = ilk.length; }
-    if (puan > enIyi) { enIyi = puan; r.cariId = c.id; r.cariAd = c.ad; }
+  // cari: cümlenin başındaki ad öbeği ("Hurdacı Muhammet'e ...", "Demirci Muhammet 20 bin ödedi")
+  const DOLGU = new Set(['bugün','dün','ben','biz','şimdi','az','önce','sabah','akşam','şu','bu']);
+  const DUR = new Set(['sattım','sattık','sattı','satış','aldım','aldık','aldı','alış','ödedim','ödedik','ödedi','ödeme','tahsil','tahsilat','para','verdim','verdi','yaptı','yaptım','gönderdi','havale','eft','nakit','kdv','vade','vadeli','mal','çek','senet','kart','toplam','yüzde','lira','tl','bin','milyon','yüz','ton','kilo','kg','adet','tane','metre','için','ve','ile','olarak']);
+  const obek = [];
+  { let k = 0; while (k < tok.length && DOLGU.has(kok(tok[k]))) k++;
+    for (; k < tok.length && obek.length < 4; k++) {
+      const w = kok(tok[k]);
+      if (!w || /^\d/.test(w) || w in SAYI_SOZ || DUR.has(w)) break;
+      obek.push(w); if (tok[k].includes("'")) break;
+    } }
+  // söylenen kelime kayıtlı addaki kelimeyle aynı mı (ek almış olabilir: muhammede, muhammetten)
+  const kelimeUyar = (ad, s) => s === ad || (ad.length >= 3 && s.startsWith(ad) && s.length - ad.length <= 4) || (ad.length >= 4 && ad.slice(0,-1) === s.slice(0, ad.length-1) && s.length - ad.length <= 4);
+  r.adaylar = [];
+  if (obek.length) {
+    const tam = [], eksik = [], ob = obek.map(sesNorm);
+    for (const c of S.cariler) {
+      let tamMi = false, eksikMi = false;
+      for (const ad of cariAdlari(c)) {                                     // asıl ad + "başka adları"
+        const cw = sesNorm(ad).split(/\s+/).filter(Boolean); if (!cw.length) continue;
+        if (!ob.every(s => cw.some(a => kelimeUyar(a, s)))) continue;     // söylenen her kelime bu adda olmalı: "Demirci Muhammet" ≠ "Muhammet"
+        if (cw.every(a => ob.some(s => kelimeUyar(a, s)))) tamMi = true; else eksikMi = true;
+      }
+      if (tamMi) tam.push(c); else if (eksikMi) eksik.push(c);
+    }
+    const sec = tam.length ? tam : eksik;
+    if (sec.length === 1) { r.cariId = sec[0].id; r.cariAd = sec[0].ad; }
+    else if (sec.length > 1) r.adaylar = sec.map(c => c.ad);
+  } else {
+    // ad başta değilse: cümlede adı tam geçen tek cari
+    const gecen = S.cariler.filter(c => normAd(c.ad) && kucuk.includes(normAd(c.ad)));
+    const enUzun = gecen.sort((a,b) => normAd(b.ad).length - normAd(a.ad).length)[0];
+    if (enUzun && !gecen.some(c => c !== enUzun && normAd(c.ad).length === normAd(enUzun.ad).length)) { r.cariId = enUzun.id; r.cariAd = enUzun.ad; }
   }
-  if (!r.cariId) {
+  r.soylenen = '';
+  if (obek.length) {
+    // söylenen adın tamamı (kesme işaretinden sonraki ek atılır); kayıtlı değilse yeni cari bu adla açılır
+    const asil = ham.split(/\s+/).map(w => w.replace(/^[.,!?;:"()]+|[.,!?;:"()]+$/g,'')).filter(Boolean);
+    let bas = 0; while (bas < asil.length && DOLGU.has(kok(asil[bas].toLocaleLowerCase('tr')))) bas++;
+    r.soylenen = asil.slice(bas, bas + obek.length).map(w => { w = w.split("'")[0]; return w.charAt(0).toLocaleUpperCase('tr') + w.slice(1); }).join(' ');
+    if (!r.cariId && !r.adaylar.length) r.cariAd = r.soylenen;
+  }
+  if (!r.cariId && !r.cariAd && r.adaylar.length) r.cariAd = '';
+  if (!r.cariId && !r.cariAd && !r.adaylar.length && !obek.length) {
     const kes = ham.split(/\s+/).find(w => /^[^\d\s']{2,}'/.test(w) && !/^(kdv|tl|eft)'/i.test(w));
     // konuşma yazıya dökülürken isimler büyük harfle gelir: "Mehmet 20 bin lira havale yaptı"
     const buyuk = !kes && ham.split(/\s+/).map(w => w.replace(/[.,!?;:"()]/g,'')).find(w => /^[A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,}$/.test(w) && !/^(Bugün|Dün|Yarın|Ben|Biz|Bu|Şu|O|Toplam|Satış|Alış|Tahsilat|Ödeme|Kdv|KDV|Vade|Nakit|Havale|Kart|Peşin)$/.test(w) && !(w.toLocaleLowerCase('tr') in SAYI_SOZ));
@@ -749,6 +785,8 @@ function sesSheet(){
     <textarea id="ses-metin" rows="3" placeholder="Söylediğiniz burada yazılır; elle de düzeltebilirsiniz" style="width:100%;font:inherit;font-size:1rem;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></textarea>
     <div class="seg4" id="ses-tur" style="grid-template-columns:repeat(4,1fr)">${ISLEM.map(([t,ad])=>`<button type="button" data-t="${t}">${ad}</button>`).join('')}</div>
     <label>Cari<input id="ses-cari" list="ses-cariler" placeholder="Cari adı" autocomplete="off"></label>
+    <div class="vade-chips" id="ses-aday"></div>
+    <div class="lbl" id="ses-cari-not"></div>
     <datalist id="ses-cariler">${S.cariler.map(c=>`<option value="${esc(c.ad)}"></option>`).join('')}</datalist>
     <div id="ses-ozet" class="lbl"></div>
     <div class="err" id="f-err"></div>
@@ -764,37 +802,67 @@ function sesSheet(){
       else if (t) { satir.push(`Tutar: <b>${r.tutar ? tl(r.tutar) + ' ₺' : '?'}</b>`); if (r.odeme) satir.push(ODEME[r.odeme]); }
       $('#ses-ozet').innerHTML = r.metin ? (satir.join('<br>') || 'Anlaşılamadı, yukarıdan düzeltin.') + '<br><small>Bir sonraki ekranda kontrol edip kaydedeceksiniz.</small>' : '';
     };
-    const coz = () => { r = sesCoz(ta.value); if (!cariElle) cariIn.value = r.cariAd || ''; turBoya(); ozet(); };
+    // Cari kutusunun altında kayıtlı mı yeni mi olduğu yazar; benzer adlar varsa seçtirir
+    const cariNot = () => {
+      const v = cariIn.value.trim(), c = v && S.cariler.find(x => normAd(x.ad) === normAd(v));
+      const benzer = v && !c ? S.cariler.filter(x => cariAdlari(x).some(ad => sesNorm(v).split(' ').some(w => w.length >= 3 && sesNorm(ad).split(' ').includes(w)))).map(x => x.ad) : [];
+      const hatirla = c && !r.cariId && !(r.adaylar||[]).length && r.soylenen && sesNorm(r.soylenen) !== sesNorm(c.ad) && !cariAdlari(c).some(a => sesNorm(a) === sesNorm(r.soylenen));
+      $('#ses-cari-not').innerHTML = !v ? '' : c
+        ? `✓ Kayıtlı cari: <b>${esc(c.ad)}</b>${hatirla ? `<label style="display:flex;gap:8px;align-items:center;margin-top:6px;font-weight:500"><input type="checkbox" id="ses-hatirla" checked style="width:auto"> “${esc(r.soylenen)}” dediğimde de bu cariye yaz</label>` : ''}`
+        : `<b class="c-borc">Yeni cari eklenecek: “${esc(v)}”</b>${benzer.length ? `<br>Aynı kişi mi? Dokunun:<div class="vade-chips" style="margin-top:4px">${benzer.map(a => `<button type="button" data-b="${esc(a)}">${esc(a)}</button>`).join('')}</div>` : ''}`;
+      document.querySelectorAll('#ses-cari-not [data-b]').forEach(b => b.onclick = () => { cariIn.value = b.dataset.b; cariElle = true; adayCiz(); cariNot(); });
+    };
+    const adayCiz = () => {
+      const l = r.adaylar || [];
+      $('#ses-aday').innerHTML = l.length && !cariElle ? `<span class="lbl" style="width:100%">Hangisi?</span>` + l.map(a => `<button type="button" data-a="${esc(a)}">${esc(a)}</button>`).join('') : '';
+      document.querySelectorAll('#ses-aday button').forEach(b => b.onclick = () => { cariIn.value = b.dataset.a; cariElle = true; adayCiz(); cariNot(); });
+    };
+    const coz = () => { r = sesCoz(ta.value); if (!cariElle) cariIn.value = r.cariAd || ''; adayCiz(); cariNot(); turBoya(); ozet(); };
     ta.oninput = coz;
-    cariIn.oninput = () => { cariElle = true; };
+    cariIn.oninput = () => { cariElle = true; adayCiz(); cariNot(); };
     document.querySelectorAll('#ses-tur button').forEach(b => b.onclick = () => { turSecili = b.dataset.t; turBoya(); ozet(); });
     const dur = () => { if (rec) { try { rec.abort(); } catch(e){} rec = null; } };
-    if (SR) $('#ses-mic').onclick = () => {
+    const dinle = () => {
       if (rec) { try { rec.stop(); } catch(e){} return; }
       try { rec = new SR(); } catch(e) { $('#ses-durum').textContent = 'Bu telefonda mikrofon açılamadı. Klavyedeki 🎤 tuşuna basıp konuşun.'; return; }
       const once = ta.value.trim() ? ta.value.trim() + ' ' : '';
       rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = false;
       rec.onresult = e => { let s = ''; for (const x of e.results) s += x[0].transcript; ta.value = once + s; coz(); };
       rec.onerror = e => { $('#ses-durum').textContent = (e.error === 'not-allowed' || e.error === 'service-not-allowed') ? 'Mikrofon izni yok. iPhone Ayarlar › Safari › Mikrofon › İzin Ver yapın ya da klavyedeki 🎤 tuşunu kullanın.' : e.error === 'no-speech' ? 'Ses duyulmadı, tekrar dokunup konuşun.' : 'Ses alınamadı. Klavyedeki 🎤 tuşuna basıp konuşabilirsiniz.'; };
-      rec.onend = () => { rec = null; const m = $('#ses-mic'); if (m) { m.textContent = '🎤 Konuşmak için dokunun'; m.classList.remove('borc'); } };
-      try { rec.start(); $('#ses-mic').textContent = '⏺ Dinliyorum… bitince dokunun'; $('#ses-mic').classList.add('borc'); }
+      rec.onend = () => {
+        rec = null; const m = $('#ses-mic'); if (!m) return;
+        m.textContent = '🎤 Konuşmak için dokunun'; m.classList.remove('borc');
+        // Her şey anlaşıldıysa (kayıtlı cari, tür, tutar) ara ekranda durmadan kayıt formu açılır; orada Kaydet'e basılır
+        const t = turSecili || r.tur, v = cariIn.value.trim();
+        const kayitli = v && S.cariler.some(x => normAd(x.ad) === normAd(v));
+        if (t && kayitli && r.tutar > 0 && !(r.adaylar||[]).length && !$('#ses-hatirla') && !cariElle) $('#f-save').click();
+      };
+      try { rec.start(); $('#ses-mic').textContent = '⏺ Dinliyorum… konuşun (susunca kendisi durur)'; $('#ses-mic').classList.add('borc'); }
       catch(e) { rec = null; $('#ses-durum').textContent = 'Mikrofon başlatılamadı. Klavyedeki 🎤 tuşuna basıp konuşun.'; }
     };
+    if (SR) $('#ses-mic').onclick = dinle;
     $('#f-cancel').onclick = () => { dur(); close(); };
     $('#f-save').onclick = () => {
       const t = turSecili || r.tur;
       if (!t) { $('#f-err').textContent = 'Satış, Alış, Tahsilat veya Ödeme’den birini seçin.'; return; }
       const ad = cariIn.value.trim();
-      if (!ad) { $('#f-err').textContent = 'Cari adını yazın.'; cariIn.focus(); return; }
+      if (!ad) { $('#f-err').textContent = (r.adaylar||[]).length ? 'Hangi cari olduğunu seçin.' : 'Cari adını yazın.'; return; }
       dur();
       const c = S.cariler.find(x => normAd(x.ad) === normAd(ad));
+      // söylenen farklı adı bu carinin "başka adı" olarak sakla; bir dahaki sefere doğrudan bulunur
+      if (c && $('#ses-hatirla') && $('#ses-hatirla').checked && yetkim() === 'tam') {
+        const once = temizJSON(c);
+        c.baskaAdlar = [...String(c.baskaAdlar||'').split(',').map(s=>s.trim()).filter(Boolean), r.soylenen].join(', ');
+        c.degistiren = kimBilgi(); gecmisEkle('c', c.id, 'degistir', once, c); save();
+      }
       const mal = t === 'S' || t === 'L';
       const on = {kdvOran: r.kdvOran, vadeGun: r.vadeGun, odeme: r.odeme};
       if (mal) on.kalemler = r.kalemler.length ? r.kalemler : (r.tutar ? [{ad:'', miktar:'1', fiyat:fiyatYaz(r.tutar)}] : []);
       else on.tutar = r.tutar;
       hareketSheet(c ? c.id : null, null, t, c ? undefined : ad, on);
     };
-    ta.focus();
+    // Tek dokunuş: 🎤 düğmesine basınca dinleme hemen başlar (mikrofon yoksa klavye açılır)
+    if (SR) dinle(); else ta.focus();
   });
 }
 function sesDugme(goster){
@@ -829,6 +897,7 @@ function cariSheet(c){
     <label>Telefon<input id="f-tel" type="tel" inputmode="tel" autocomplete="tel" value="${esc(c?.telefon)}"></label>
     <label>Adres<input id="f-adres" value="${esc(c?.adres)}"></label>
     <label>Not<textarea id="f-not" rows="2">${esc(c?.notlar)}</textarea></label>
+    <label>Başka adları (sesle kayıt için, virgülle ayırın)<input id="f-baska" value="${esc(c?.baskaAdlar)}" placeholder="örn. Mevlana Kemal, Sıvama Kemal" autocomplete="off" autocapitalize="words"></label>
     <div class="err" id="f-err"></div>
     <div class="actions"><button class="btn ghost" id="f-cancel">Vazgeç</button><button class="btn" id="f-save">Kaydet</button></div>
     ${c?`<div class="actions" id="delWrap"><button class="btn danger" id="f-del">Cariyi sil</button></div>`:''}`, close => {
@@ -838,7 +907,8 @@ function cariSheet(c){
       const ad = $('#f-ad').value.trim();
       if (!ad) { $('#f-err').textContent='Ad / unvan yazın.'; return; }
       if (S.cariler.some(x => x !== c && normAd(x.ad) === normAd(ad)) && $('#f-save').dataset.ayni !== ad) { $('#f-err').textContent = `“${ad}” adında bir cari zaten var. Yine de kaydetmek için Kaydet'e tekrar basın.`; $('#f-save').dataset.ayni = ad; return; }
-      const body = { ad, telefon:$('#f-tel').value.trim(), adres:$('#f-adres').value.trim(), notlar:$('#f-not').value.trim() };
+      const body = { ad, telefon:$('#f-tel').value.trim(), adres:$('#f-adres').value.trim(), notlar:$('#f-not').value.trim(), baskaAdlar:$('#f-baska').value.split(',').map(s=>s.trim()).filter(Boolean).join(', ') };
+      if (!body.baskaAdlar && !(c && c.baskaAdlar)) delete body.baskaAdlar;
       if (c) { const once = temizJSON(c); Object.assign(c, body); c.degistiren = kimBilgi(); gecmisEkle('c', c.id, 'degistir', once, c); }
       else { const n = {id:uid(), ...body, olusturma:Date.now(), ekleyen:kimBilgi()}; S.cariler.push(n); S.view='detail'; S.cariId=n.id; }
       if (save()) { close(); toast('Kaydedildi'); }
