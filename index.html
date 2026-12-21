@@ -680,7 +680,9 @@ function sesCoz(metin){
   if (/ödedim|ödedik|ödeme yaptım|ödeme yaptık|para verdim|para verdik|para gönderdim|havale yaptım|eft yaptım|yatırdım/.test(kucuk)) r.tur = 'O';
   else if (/tahsil|ödedi|ödeme yaptı|ödeme aldım|ödeme geldi|para aldım|para aldık|para geldi|para verdi|para gönderdi|yatırdı|havale geldi|havale yaptı|eft geldi/.test(kucuk)) r.tur = 'T';
   else if (/sattım|sattık|satış|sattı|satıldı|teslim ettim|mal verdim/.test(kucuk)) r.tur = 'S';
-  else if (/aldım|aldık|alış|satın|mal geldi|getirdi/.test(kucuk)) r.tur = 'L';
+  else if (/alış|satın|mal geldi|mal aldım|getirdi/.test(kucuk)) r.tur = 'L';
+  // "aldım" / "verdim" iki anlamlı: ürün söylenmişse mal (Alış / Satış), sadece para söylenmişse Tahsilat / Ödeme — aşağıda ürüne bakılarak karar verilir
+  const belirsiz = r.tur ? '' : /aldım|aldık/.test(kucuk) ? 'al' : /verdim|verdik/.test(kucuk) ? 'ver' : '';
   // vade, kdv, yüzde
   const kullan = new Set();
   for (const s of sayilar) {
@@ -751,17 +753,29 @@ function sesCoz(metin){
   let fiyatS = kalan.find(s => s !== miktarS && (BIRIM_FIYAT.test(s.once) || /^(lira|tl|₺)/.test(s.sonra) || /'[dt][ae]n$/.test(tok[s.son])));
   if (!fiyatS) fiyatS = kalan.find(s => s !== miktarS);
   const toplamMi = fiyatS && /toplam|hepsi|tamamı/.test(fiyatS.once + ' ' + fiyatS.once2);
-  const malMi = r.tur === 'S' || r.tur === 'L' || (!r.tur && (miktarS || S.urunler.some(u => kucuk.includes(normAd(u.ad)))));
-  if (!r.tur && malMi) r.tur = 'S';
-  // ürün: kayıtlı ürün adı, yoksa miktarın (ve biriminin) arkasındaki kelime
+  // ürün: kayıtlı ürün adı, yoksa miktarın (ve biriminin) arkasındaki kelime: "10 ton demir", "1000 TL'lik platin"
   let urun = '';
   for (const u of S.urunler) { const n = normAd(u.ad); if (n && kucuk.includes(n) && n.length > urun.length) urun = u.ad; }
   if (!urun && (miktarS || kalan[0])) {
     const s = miktarS || kalan[0]; let k = s.son + 1; if (miktarS && BIRIM.test(tok[k]||'')) k++;
+    while (k < tok.length && /^(lira|tl|₺|liralık|tllik)/.test(kok(tok[k]).replace(/['’]/g,''))) k++;   // "TL'lik", "liralık"
     const kel = [];
-    while (k < tok.length && kel.length < 3) { const w = kok(tok[k]); if (!w || SES_DUR.has(w) || /^\d/.test(w) || w in SAYI_SOZ || BIRIM_FIYAT.test(w) || /^(sat|al[dı]|ver|lira|tl|kdv|vade|gün|yüzde)/.test(w)) break; kel.push(w); if (tok[k].includes("'")) break; k++; }
+    while (k < tok.length && kel.length < 3) { const w = kok(tok[k]); if (!w || SES_DUR.has(w) || /^\d/.test(w) || w in SAYI_SOZ || BIRIM_FIYAT.test(w) || /^(sat|al[dı]|ver|lira|tl|kdv|vade|gün|yüzde|nakit|havale|eft|elden|peşin|kart|çek|senet|para|ödeme|ödedi|tahsil|olarak|hesab)/.test(w)) break; kel.push(w); if (tok[k].includes("'")) break; k++; }
     if (kel.length) { urun = kel.join(' '); urun = urun.charAt(0).toLocaleUpperCase('tr') + urun.slice(1); }
   }
+  if (!urun && belirsiz) {
+    // "demir aldım 1000 lira": fiilden hemen önceki kelime ürün olabilir (cari adı ve para sözleri hariç)
+    const fi = tok.findIndex(t => /^(aldım|aldık|verdim|verdik)/.test(t));
+    const once = fi > 0 ? tok[fi-1] : '', w = kok(once);
+    if (w && !once.includes("'") && !obek.includes(w) && !/^\d/.test(w) && !(w in SAYI_SOZ) && !SES_DUR.has(w) && !BIRIM.test(w) && !/^(lira|tl|para|nakit|havale|eft|elden|peşin|kart|çek|senet|ödeme|borç|avans|kapora|hesab|liralık)/.test(w))
+      urun = w.charAt(0).toLocaleUpperCase('tr') + w.slice(1);
+  }
+  const malIzi = !!(urun || miktarS || tok.some(t => !obek.includes(kok(t)) && /^(malzeme|ürün|mal|hurda)(y?[ıiuü]|ler[a-zçğıöşü]*)?$/.test(kok(t)))); // "Hurdacı" adı sayılmaz
+  if (belirsiz === 'al') r.tur = malIzi ? 'L' : 'T';         // "1000 TL aldım" = tahsilat · "1000 TL'lik demir aldım" = alış
+  else if (belirsiz === 'ver') r.tur = malIzi ? 'S' : 'O';   // "100 TL verdim" = ödeme · "100 liralık ürün verdim" = satış
+  const malMi = r.tur === 'S' || r.tur === 'L' || (!r.tur && malIzi);
+  if (!r.tur && malMi) r.tur = 'S';
+  if (!malMi && !r.odeme && (r.tur === 'T' || r.tur === 'O')) r.odeme = 'nakit';
   if (malMi) {
     let miktar = miktarS ? miktarS.v : (fiyatS && kalan.length >= 2 ? kalan.find(s => s !== fiyatS).v : 1);
     let fiyat = fiyatS ? fiyatS.v : '';
