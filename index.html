@@ -833,24 +833,26 @@ function sesSheet(oto = true){
       document.querySelectorAll('#ses-aday button').forEach(b => b.onclick = () => { cariIn.value = b.dataset.a; cariElle = true; adayCiz(); cariNot(); });
     };
     const coz = () => { r = sesCoz(ta.value); if (!cariElle) cariIn.value = r.cariAd || ''; adayCiz(); cariNot(); turBoya(); ozet(); };
-    ta.oninput = coz;
+    let bekleme = 0;
+    ta.oninput = () => { coz(); clearTimeout(bekleme); bekleme = setTimeout(otoGec, 2500); };   // klavye 🎤 ile söylenince 2,5 sn sonra forma geçer
     cariIn.oninput = () => { cariElle = true; adayCiz(); cariNot(); };
     document.querySelectorAll('#ses-tur button').forEach(b => b.onclick = () => { turSecili = b.dataset.t; turBoya(); ozet(); });
     const dur = () => { if (rec) { try { rec.abort(); } catch(e){} rec = null; } };
-    // iPhone'da ana ekran uygulamasında mikrofon bazen sadece bir kez çalışıyor, ikincisinde sessizce takılıyor.
-    // Bu yüzden tek bir dinleyici tekrar kullanılır; yine takılırsa uygulama kendini yeniler ve ses ekranı hazır açılır.
+    // iPhone'da ana ekran uygulamasında uygulamanın kendi mikrofonu bir açılışta çoğu zaman sadece bir kez çalışıyor.
+    // Takılırsa klavyenin 🎤 tuşu kullanılır: iPhone'un kendi yazdırması her zaman (internetsiz de) çalışır.
     const takildi = () => {
       try { rec && rec.abort(); } catch(e){}
       rec = null; SES_TANIYICI = null;
-      const son = +(sessionStorage.getItem('sesYenile') || 0);
-      if (Date.now() - son > 20000) {
-        sessionStorage.setItem('sesYenile', String(Date.now()));
-        $('#ses-durum').textContent = 'Mikrofon yenileniyor…';
-        location.hash = 'ses'; location.reload();
-      } else {
-        $('#ses-durum').textContent = 'Mikrofon açılamadı. Aşağıdaki kutuya dokunup klavyedeki 🎤 tuşuyla konuşun.';
-        ta.focus();
-      }
+      const m = $('#ses-mic'); if (m) { m.textContent = '🎤 Uygulama mikrofonunu tekrar dene'; m.classList.remove('borc'); }
+      $('#ses-durum').innerHTML = '<b>Yazı kutusuna dokunun, klavyedeki 🎤 tuşuna basıp konuşun.</b>';
+      try { ta.focus(); } catch(e){}
+    };
+    // Söylenenler anlaşıldıysa (kayıtlı cari, tür, tutar) ara ekranda durmadan kayıt formu açılır; orada Kaydet'e basılır
+    const otoGec = () => {
+      if (!$('#ses-metin')) return;
+      const t = turSecili || r.tur, v = cariIn.value.trim();
+      const kayitli = v && S.cariler.some(x => normAd(x.ad) === normAd(v));
+      if (t && kayitli && r.tutar > 0 && !(r.adaylar||[]).length && !$('#ses-hatirla') && !cariElle) $('#f-save').click();
     };
     const dinle = () => {
       if (rec) { try { rec.stop(); } catch(e){} return; }
@@ -862,16 +864,13 @@ function sesSheet(oto = true){
       bu.onstart = bu.onaudiostart = () => { basladi = true; };
       bu.onresult = e => { sonucVar = true; SES_KULLANILDI = true; let s = ''; for (const x of e.results) s += x[0].transcript; ta.value = once + s; coz(); };
       bu.onerror = e => { hata = e.error || 'x'; $('#ses-durum').textContent = (e.error === 'not-allowed' || e.error === 'service-not-allowed') ? 'Mikrofon izni yok. iPhone Ayarlar › Safari › Mikrofon › İzin Ver yapın ya da klavyedeki 🎤 tuşunu kullanın.' : e.error === 'no-speech' ? 'Ses duyulmadı, tekrar dokunup konuşun.' : e.error === 'aborted' ? '' : 'Ses alınamadı. Tekrar dokunun ya da klavyedeki 🎤 tuşuyla konuşun.'; };
-      if (SES_KULLANILDI) setTimeout(() => { if (rec === bu && !basladi && !sonucVar && !hata) takildi(); }, 2500);   // hiç başlamadıysa takıldı
+      setTimeout(() => { if (rec === bu && !sonucVar && !hata) takildi(); }, SES_KULLANILDI ? 4000 : 9000);   // ses gelmiyorsa takıldı
       bu.onend = () => {
         if (rec !== bu) return;
         rec = null; const m = $('#ses-mic'); if (!m) return;
-        if (SES_KULLANILDI && !sonucVar && !hata && !ta.value.trim()) return takildi();   // ses gelmeden, hata da vermeden bitti: takıldı
+        if (!sonucVar && !hata && !ta.value.trim()) return takildi();   // ses gelmeden, hata da vermeden bitti: takıldı
         m.textContent = '🎤 Konuşmak için dokunun'; m.classList.remove('borc');
-        // Her şey anlaşıldıysa (kayıtlı cari, tür, tutar) ara ekranda durmadan kayıt formu açılır; orada Kaydet'e basılır
-        const t = turSecili || r.tur, v = cariIn.value.trim();
-        const kayitli = v && S.cariler.some(x => normAd(x.ad) === normAd(v));
-        if (t && kayitli && r.tutar > 0 && !(r.adaylar||[]).length && !$('#ses-hatirla') && !cariElle) $('#f-save').click();
+        otoGec();
       };
       try { bu.start(); $('#ses-mic').textContent = '⏺ Dinliyorum… konuşun (susunca kendisi durur)'; $('#ses-mic').classList.add('borc'); }
       catch(e) { takildi(); }
@@ -898,9 +897,9 @@ function sesSheet(oto = true){
       hareketSheet(c ? c.id : null, null, t, c ? undefined : ad, on);
     };
     // Tek dokunuş: 🎤 düğmesine basınca dinleme hemen başlar (mikrofon yoksa klavye açılır)
+    // Uygulamanın mikrofonu açılır; birkaç saniye ses gelmezse (bazı iPhone'larda ikinci kayıtta olur) klavyenin 🎤 tuşu önerilir
     if (SR && oto) dinle();
-    else if (SR) $('#ses-durum').textContent = 'Mikrofon yenilendi. 🎤 düğmesine dokunup konuşun.';
-    else ta.focus();
+    else { ta.focus(); $('#ses-durum').innerHTML = '<b>Klavyedeki 🎤 tuşuna basıp konuşun.</b> Söyledikleriniz kutuya yazılır, gerisini uygulama doldurur.'; if ($('#ses-mic')) $('#ses-mic').textContent = '🎤 Uygulama mikrofonunu dene'; }
   });
 }
 function sesDugme(goster){
