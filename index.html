@@ -789,6 +789,8 @@ function sesCoz(metin){
   return r;
 }
 let SES_TANIYICI = null, SES_KULLANILDI = false;   // bu açılışta mikrofon bir kez çalıştı mı
+// Uygulamadan çıkıp dönünce iPhone mikrofonu yeniden açtırıyor
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { SES_KULLANILDI = false; SES_TANIYICI = null; } });
 function sesSheet(oto = true){
   if (yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', () => sesSheet(oto));
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
@@ -844,7 +846,7 @@ function sesSheet(oto = true){
       try { rec && rec.abort(); } catch(e){}
       rec = null; SES_TANIYICI = null;
       const m = $('#ses-mic'); if (m) { m.textContent = '🎤 Uygulama mikrofonunu tekrar dene'; m.classList.remove('borc'); }
-      $('#ses-durum').innerHTML = '<b>Yazı kutusuna dokunun, klavyedeki 🎤 tuşuna basıp konuşun.</b>';
+      $('#ses-durum').innerHTML = '<div style="background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:1rem;font-weight:700">Mikrofon açılmadı. Aşağıdaki yazı kutusuna dokunun, klavyenin altındaki 🎤 tuşuna basıp konuşun.</div>';
       try { ta.focus(); } catch(e){}
     };
     // Söylenenler anlaşıldıysa (kayıtlı cari, tür, tutar) ara ekranda durmadan kayıt formu açılır; orada Kaydet'e basılır
@@ -897,9 +899,14 @@ function sesSheet(oto = true){
       hareketSheet(c ? c.id : null, null, t, c ? undefined : ad, on);
     };
     // Tek dokunuş: 🎤 düğmesine basınca dinleme hemen başlar (mikrofon yoksa klavye açılır)
-    // Uygulamanın mikrofonu açılır; birkaç saniye ses gelmezse (bazı iPhone'larda ikinci kayıtta olur) klavyenin 🎤 tuşu önerilir
-    if (SR && oto) dinle();
-    else { ta.focus(); $('#ses-durum').innerHTML = '<b>Klavyedeki 🎤 tuşuna basıp konuşun.</b> Söyledikleriniz kutuya yazılır, gerisini uygulama doldurur.'; if ($('#ses-mic')) $('#ses-mic').textContent = '🎤 Uygulama mikrofonunu dene'; }
+    // İlk kayıtta uygulamanın mikrofonu açılır. iPhone ikinci kez açtırmadığı için sonraki kayıtlarda klavye açılır:
+    // klavyedeki 🎤 tuşuyla konuşulur (her zaman çalışır). Uygulamadan çıkıp dönünce yine uygulamanın mikrofonu kullanılır.
+    if (SR && oto && !SES_KULLANILDI) dinle();
+    else {
+      ta.focus();
+      $('#ses-durum').innerHTML = '<div style="background:var(--warn-bg);color:var(--warn);border-radius:12px;padding:10px 12px;font-size:1rem;font-weight:700">⌨️ Klavyenin altındaki 🎤 tuşuna basıp konuşun.</div><small>Bitince form kendiliğinden açılır.</small>';
+      if ($('#ses-mic')) $('#ses-mic').textContent = '🎤 Uygulama mikrofonunu yine de dene';
+    }
   });
 }
 function sesDugme(goster){
