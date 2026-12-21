@@ -180,7 +180,7 @@ input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);
 .seg3,.seg4{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 .seg4{grid-template-columns:repeat(2,1fr)}
 .seg3 button,.seg4 button{font:inherit;font-weight:600;font-size:.88rem;padding:10px 6px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--muted);cursor:pointer}
-.seg3 button.on,.seg4 button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
+.seg3 button.on,.seg4 button.on,#f-kdv button.on,#f-vgun button.on{background:var(--accent);border-color:var(--accent);color:var(--accent-fg)}
 .h-hazir{display:flex;flex-wrap:wrap;gap:6px;margin-top:-4px}
 .h-hazir button{font:inherit;font-size:.82rem;font-weight:600;padding:6px 10px;border-radius:99px;border:1px solid var(--line);background:var(--bg);color:var(--fg);cursor:pointer}
 .hat-kart{background:var(--card);border:1px solid var(--warn);border-radius:14px;padding:10px 12px;margin-bottom:12px}
@@ -339,8 +339,9 @@ const gunFark = (a, b) => Math.round((new Date(a+'T12:00:00') - new Date(b+'T12:
 // Bu ödenmemiş kısımda vadesi geçmiş / 3 gün içinde dolacak tutarları bulur.
 function vadeDurum(cid){
   const {bak} = bakiye(cid);
-  const sonuc = {gecikmis:0, yakin:0, enEskiVade:'', acik:new Set(), yon: bak>0.004 ? 'alacak' : bak<-0.004 ? 'borc' : ''};
+  const sonuc = {gecikmis:0, yakin:0, enEskiVade:'', acik:new Set(), kalan:{}, ortVade:'', acikTop:0, yon: bak>0.004 ? 'alacak' : bak<-0.004 ? 'borc' : ''};
   if (!sonuc.yon) return sonuc;
+  let agirlik = 0;   // ortalama vade: açık kalan tutarların vadelerinin tutara göre ortalaması (vadesiz = işlem günü)
   const turler = sonuc.yon==='alacak' ? ['S','B','O'] : ['L','T','A'];   // iadeler vadesiz borç gibi sayılır
   const hs = S.hareketler.filter(h=>h.cariId===cid && turler.includes(h.tur))
     .sort((a,b)=> a.tarih===b.tarih ? (b.olusturma||0)-(a.olusturma||0) : a.tarih<b.tarih?1:-1);
@@ -348,14 +349,17 @@ function vadeDurum(cid){
   for (const h of hs) {
     if (kalan <= 0.004) break;
     const pay = Math.min(kalan, h.tutar); kalan -= pay;
-    if (pay > 0.004) sonuc.acik.add(h.id);
+    if (pay > 0.004) { sonuc.acik.add(h.id); sonuc.kalan[h.id] = pay; sonuc.acikTop += pay; agirlik += pay * gunFark(h.vade || h.tarih, bugun); }
     if (!h.vade) continue;
     const f = gunFark(h.vade, bugun);
     if (f < 0) { sonuc.gecikmis += pay; if (!sonuc.enEskiVade || h.vade < sonuc.enEskiVade) sonuc.enEskiVade = h.vade; }
     else if (f <= 3) sonuc.yakin += pay;
   }
+  if (sonuc.acikTop > 0.004) sonuc.ortVade = gunEkle(bugun, Math.round(agirlik / sonuc.acikTop));
   return sonuc;
 }
+const kdvHesap = (ara, oran) => { ara = Math.round(ara*100)/100; const kdv = oran > 0 ? Math.round(ara*oran)/100 : 0; return {ara, kdv, toplam: Math.round((ara+kdv)*100)/100}; };
+const kdvYazi = h => h.kdvOran > 0 ? `KDV %${h.kdvOran}: ${tl(kdvHesap((h.kalemler||[]).reduce((s,k)=>s+k.miktar*k.fiyat,0), h.kdvOran).kdv)} ₺` : '';
 const normAd = s => String(s||'').trim().toLocaleLowerCase('tr');
 const fiyatYaz = n => Number(n).toLocaleString('tr-TR', {minimumFractionDigits:2, maximumFractionDigits:4});
 function urunOgren(kalemler, t){
@@ -549,6 +553,16 @@ function renderDetail(app){
   let run=0; const withRun = hs.map(h => { run += tur(h).isaret*h.tutar; return {...h, run}; });
   const [cls,lbl] = durum(run);
   const vdc = vadeDurum(c.id), acikVade = vdc.acik || new Set();
+  // Mahsup: ödemeler en eski satıştan başlayarak kapatır; her satışta ne kadarının açık kaldığını yazar
+  const mahsupTurler = vdc.yon==='borc' ? ['L'] : vdc.yon==='alacak' ? ['S','B'] : ['S','B','L'];
+  const mahsup = h => {
+    if (!mahsupTurler.includes(h.tur)) return '';
+    const k = vdc.kalan[h.id] || 0;
+    if (k <= 0.004) return ' · <span class="c-alacak">✓ kapandı</span>';
+    if (k < h.tutar - 0.004) return ` · <b>kalan ${tl(k)} ₺</b>`;
+    return ' · <b>ödenmedi</b>';
+  };
+  const ortGun = vdc.ortVade ? gunFark(vdc.ortVade, today()) : 0;
   app.innerHTML = `
     <button class="back" id="back">‹ Cariler</button>
     <div class="head">
@@ -557,6 +571,7 @@ function renderDetail(app){
       ${c.notlar?`<div class="meta">${esc(c.notlar)}</div>`:''}
       <div><span class="bal num ${cls==='borc'?'c-borc':cls==='alacak'?'c-alacak':''}">${tl(Math.abs(run))} ₺</span> <span class="pill ${cls}">${lbl}</span></div>
       ${vdc.gecikmis>0.004 ? `<div class="vade-line">${vdc.yon==='alacak'?'Vadesi geçen alacak':'Vadesi geçen borcunuz'}: <b class="num">${tl(vdc.gecikmis)} ₺</b> · ${gunFark(today(), vdc.enEskiVade)} gün gecikti</div>` : vdc.yakin>0.004 ? `<div class="vade-line yakin">3 gün içinde vadesi dolacak: <b class="num">${tl(vdc.yakin)} ₺</b></div>` : ''}
+      ${vdc.ortVade ? `<div class="meta"><span>Ortalama vade: <b>${trDate(vdc.ortVade)}</b> · ${ortGun>0 ? ortGun+' gün var' : ortGun<0 ? (-ortGun)+' gün geçti' : 'bugün'}</span></div>` : ''}
       <div class="tools">
         <button class="btn ghost sm" id="edit">Cariyi düzenle</button>
         <button class="btn sm" id="pdf">PDF ekstre</button>
@@ -566,7 +581,7 @@ function renderDetail(app){
     <div class="list">
       ${withRun.length ? withRun.slice().reverse().map(h => `
         <button class="row" data-h="${esc(h.id)}">
-          <div class="main"><div class="name">${esc(h.aciklama || kalemOzet(h) || tur(h).ad)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}${h.aciklama && kalemOzet(h) ? ' · '+esc(kalemOzet(h)) : ''}${h.vade ? ` · <span class="${h.vade<today() && acikVade.has(h.id)?'c-borc':''}">vade ${trDate(h.vade)}</span>` : ''}${hIz(h)}</div></div>
+          <div class="main"><div class="name">${esc(h.aciklama || kalemOzet(h) || tur(h).ad)}</div><div class="sub">${trDate(h.tarih)} · <span class="${tur(h).renk}">${tur(h).ad}</span>${h.odeme && ODEME[h.odeme] ? ' · '+ODEME[h.odeme] : ''}${h.aciklama && kalemOzet(h) ? ' · '+esc(kalemOzet(h)) : ''}${h.vade ? ` · <span class="${h.vade<today() && acikVade.has(h.id)?'c-borc':''}">vade ${trDate(h.vade)}</span>` : ''}${h.kdvOran>0 ? ' · KDV %'+h.kdvOran+' dahil' : ''}${mahsup(h)}${hIz(h)}</div></div>
           <div class="amt"><div class="num ${tur(h).renk}">${tur(h).isaret>0?'+':'−'}${tl(h.tutar)}</div><small class="num">bakiye ${tl(h.run)}</small></div>
         </button>`).join('') : `<div class="empty">Bu caride hareket yok.<br>Alttaki düğmelerden birine basın:<br><b>Satış</b> sattınız · <b>Alış</b> aldınız · <b>Tahsilat</b> para aldınız · <b>Ödeme</b> para verdiniz.</div>`}
     </div>`;
@@ -700,10 +715,14 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
     ${grup==='mal' ? `
       <div id="kalemler" class="kalemler"></div>
       <button class="btn ghost sm" id="k-ekle">+ Kalem ekle</button>
+      <div class="lbl">KDV</div>
+      <div class="vade-chips" id="f-kdv">${[0,1,10,20].map(o=>`<button type="button" data-o="${o}">${o?'%'+o+' KDV ekle':'KDV yok'}</button>`).join('')}</div>
+      <div class="toplam" id="k-ara-w" style="display:none;font-weight:500"><span>Ara toplam</span><span class="num" id="k-ara">0,00 ₺</span></div>
+      <div class="toplam" id="k-kdv-w" style="display:none;font-weight:500"><span id="k-kdv-ad">KDV</span><span class="num" id="k-kdv">0,00 ₺</span></div>
       <div class="toplam"><span>Toplam</span><span class="num" id="k-toplam">0,00 ₺</span></div>
       <datalist id="urunList">${S.urunler.slice().sort((a,b)=>(b.son||0)-(a.son||0)).map(u=>`<option value="${esc(u.ad)}"></option>`).join('')}</datalist>
       <label>Vade (isteğe bağlı)<input id="f-vade" type="date" value="${h?.vade||''}"></label>
-      <div class="vade-chips"><button type="button" data-g="0">Peşin</button><button type="button" data-g="7">7 gün</button><button type="button" data-g="15">15 gün</button><button type="button" data-g="30">30 gün</button><button type="button" data-g="60">60 gün</button></div>
+      <div class="vade-chips" id="f-vgun">${[30,60,90,120].map(g=>`<button type="button" data-g="${g}">${g} gün</button>`).join('')}</div>
       <label>Not (isteğe bağlı)<input id="f-acik" value="${esc(h?.aciklama && h.kalemler ? h.aciklama : '')}" placeholder="örn. fatura no, teslim yeri" autocomplete="off"></label>`
     : `
       <label>Tutar (₺)<input id="f-tutar" class="big" inputmode="decimal" placeholder="0,00" value="${h?tl(h.tutar):''}" autocomplete="off"></label>
@@ -724,10 +743,14 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
     }); seg();
 
     const satirTop = k => { const m = parseTL(k.miktar), f = parseTL(k.fiyat); return (m>0 && f>=0) ? m*f : 0; };
-    const toplam = () => kalemler.reduce((s,k)=>s+satirTop(k),0);
+    let kdvOran = (h && h.kdvOran > 0) ? h.kdvOran : 0;
+    const araTop = () => kalemler.reduce((s,k)=>s+satirTop(k),0);
     const guncelle = () => {
       document.querySelectorAll('.kalem').forEach((el,i) => { el.querySelector('.k-top').textContent = '= ' + tl(satirTop(kalemler[i])) + ' ₺'; });
-      $('#k-toplam').textContent = tl(toplam()) + ' ₺';
+      const k = kdvHesap(araTop(), kdvOran);
+      $('#k-ara-w').style.display = $('#k-kdv-w').style.display = kdvOran ? '' : 'none';
+      $('#k-ara').textContent = tl(k.ara) + ' ₺'; $('#k-kdv-ad').textContent = `KDV %${kdvOran}`; $('#k-kdv').textContent = tl(k.kdv) + ' ₺';
+      $('#k-toplam').textContent = tl(k.toplam) + ' ₺';
     };
     const ciz = () => {
       $('#kalemler').innerHTML = kalemler.map((k,i) => `
@@ -761,10 +784,16 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
     };
     if (grup==='mal') {
       ciz();
-      let vadeGun = null;
-      document.querySelectorAll('.vade-chips button').forEach(b => b.onclick = () => {
-        const g = +b.dataset.g; vadeGun = g || null; $('#f-vade').value = g ? gunEkle($('#f-tarih').value || today(), g) : '';
-      });
+      const kdvSec = () => document.querySelectorAll('#f-kdv button').forEach(b => b.classList.toggle('on', +b.dataset.o===kdvOran));
+      document.querySelectorAll('#f-kdv button').forEach(b => b.onclick = () => { kdvOran = +b.dataset.o; kdvSec(); guncelle(); }); kdvSec(); guncelle();
+      // Vade tuşu: işlem tarihine gün ekler; seçili tuşa tekrar basınca vade kalkar
+      let vadeGun = (h && h.vade && h.tarih) ? gunFark(h.vade, h.tarih) : null;
+      const vSec = () => document.querySelectorAll('#f-vgun button').forEach(b => b.classList.toggle('on', +b.dataset.g===vadeGun));
+      document.querySelectorAll('#f-vgun button').forEach(b => b.onclick = () => {
+        const g = +b.dataset.g; vadeGun = vadeGun===g ? null : g;
+        $('#f-vade').value = vadeGun ? gunEkle($('#f-tarih').value || today(), vadeGun) : ''; vSec();
+      }); vSec();
+      $('#f-vade').addEventListener('change', () => { const tr = $('#f-tarih').value; vadeGun = ($('#f-vade').value && tr) ? gunFark($('#f-vade').value, tr) : null; vSec(); });
       $('#f-tarih').addEventListener('change', () => { if (vadeGun && $('#f-tarih').value) $('#f-vade').value = gunEkle($('#f-tarih').value, vadeGun); });
       $('#k-ekle').onclick = () => { kalemler.push({ad:'', miktar:'', fiyat:''}); ciz(); const a=document.querySelectorAll('.k-ad'); a[a.length-1].focus(); };
       if (!h) document.querySelector('.k-ad').focus();
@@ -797,19 +826,19 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
           if (!(f>=0) || String(k.fiyat).trim()==='') { $('#f-err').textContent=`“${k.ad||'Kalem'}” için birim fiyat yazın.`; return; }
           temiz.push({ad:String(k.ad).trim(), miktar:m, fiyat:Math.round(f*10000)/10000});
         }
-        const tutar = Math.round(temiz.reduce((s,k)=>s+k.miktar*k.fiyat,0)*100)/100;
+        const tutar = kdvHesap(temiz.reduce((s,k)=>s+k.miktar*k.fiyat,0), kdvOran).toplam;
         if (!(tutar>0)) { $('#f-err').textContent='Toplam sıfır olamaz.'; return; }
         const vade = $('#f-vade').value;
         if (vade && vade < tarih) { $('#f-err').textContent='Vade, işlem tarihinden önce olamaz.'; return; }
         if (!supheliOnay(tutar, tarih)) return;
-        body = { cariId, tur:t, tutar, kalemler:temiz, aciklama:$('#f-acik').value.trim(), tarih, vade };
+        body = { cariId, tur:t, tutar, kalemler:temiz, kdvOran, aciklama:$('#f-acik').value.trim(), tarih, vade };
         if (!h || tarih >= gunEkle(today(), -7)) urunOgren(temiz, t);
       } else {
         const tutar = parseTL($('#f-tutar').value);
         if (!(tutar>0)) { $('#f-err').textContent='Sıfırdan büyük bir tutar yazın (örn. 1.250,50).'; return; }
         if (!supheliOnay(tutar, tarih)) return;
         body = { cariId, tur:t, tutar:Math.round(tutar*100)/100, aciklama:$('#f-acik').value.trim(), tarih, odeme };
-        if (h) delete h.kalemler;
+        if (h) { delete h.kalemler; delete h.kdvOran; }
       }
       if (h && $('#f-cari') && $('#f-cari').value && $('#f-cari').value !== cariId) { cariId = $('#f-cari').value; body.cariId = cariId; S.cariId = cariId; }
       if (yeniCariAd) {
@@ -1029,7 +1058,8 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null, 
   if (!rows.length) { yaz(devir != null ? 'Bu dönemde hareket yok.' : 'Bu caride hareket yok.', M, y+60, {font:f(26), renk:RENK.muted}); y += 90; }
   for (let i = 0; i < rows.length; i++) {
     const h = rows[i];
-    const kalemler = h.kalemler || [];
+    const kalemler = (h.kalemler || []).map(k => `${k.ad||'Kalem'}   ${sayi(k.miktar)} × ${fiyatYaz(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`);
+    if (kdvYazi(h)) kalemler.push(kdvYazi(h));
     const satirH = 58 + Math.min(kalemler.length, 3)*34;   // başlık ilk kalemlerle birlikte kalır; uzun kalem listesi sayfalara bölünür
     if (y + satirH > H - 120) { await yeniSayfa(false); }
     if (i % 2 === 0) { x.fillStyle = RENK.zebra; x.fillRect(M, y, W-2*M, 58); }
@@ -1044,7 +1074,7 @@ async function ekstreSayfalari(c, rows, {olcu=false, toplam=0, sayfaBitti=null, 
     for (const k of kalemler) {
       if (y + 34 > H - 120) await yeniSayfa(false);
       if (i % 2 === 0) { x.fillStyle = RENK.zebra; x.fillRect(M, y-14, W-2*M, 34); }
-      yaz(`${k.ad||'Kalem'}   ${sayi(k.miktar)} × ${fiyatYaz(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`, K.acik+20, y+14, {font:f(20), renk:RENK.muted, max:K.borc-K.acik-40});
+      yaz(k, K.acik+20, y+14, {font:f(20), renk:RENK.muted, max:K.borc-K.acik-40});
       y += 34;
     }
     if (kalemler.length) y += 10;
@@ -1892,6 +1922,7 @@ function ekstreGonder(c, rows, donem={}){
   rows.forEach(h => {
     lines.push(`${trDate(h.tarih)}  ${tur(h).ad}  ${tl(h.tutar)} ₺${h.aciklama ? '  '+h.aciklama : ''}  (bakiye ${tl(h.run)})`);
     (h.kalemler||[]).forEach(k => lines.push(`    ${k.ad||'Kalem'}: ${sayi(k.miktar)} × ${fiyatYaz(k.fiyat)} = ${tl(k.miktar*k.fiyat)} ₺`));
+    if (kdvYazi(h)) lines.push(`    ${kdvYazi(h)}`);
   });
   if (!rows.length) lines.push('Bu dönemde hareket yok.');
   const son = rows.length ? rows[rows.length-1].run : (donem.devir || 0);
