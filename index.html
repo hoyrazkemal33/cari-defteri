@@ -31,7 +31,7 @@
 *{box-sizing:border-box}
 html,body{margin:0;background:var(--bg);color:var(--fg)}
 body{font-family:var(--f-body);font-size:16px;-webkit-tap-highlight-color:transparent;padding-top:env(safe-area-inset-top,0px)}
-.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px 130px}
+.wrap{max-width:640px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));padding-block:10px 160px}
 h1,h2{margin:0;font-weight:800;letter-spacing:-.01em}
 h1{font-size:1.55rem} h2{font-size:1.25rem}
 .num{font-family:var(--f-num);font-variant-numeric:tabular-nums;white-space:nowrap}
@@ -71,6 +71,7 @@ input:focus,textarea:focus,button:focus-visible{outline:2px solid var(--accent);
 .bar{position:fixed;left:0;right:0;bottom:0;background:var(--card);border-top:1px solid var(--line);padding-top:10px;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));z-index:5}
 .bar .in{max-width:640px;margin:0 auto;display:flex;gap:8px}
 .bar .btn{flex:1}
+.ses-btn{position:absolute;right:max(16px,env(safe-area-inset-right,0px));top:-66px;width:56px;height:56px;border-radius:50%;border:0;background:var(--accent);color:var(--accent-fg);font-size:1.6rem;box-shadow:0 4px 14px rgba(0,0,0,.25);cursor:pointer}
 .bar .in.in4{display:grid;grid-template-columns:repeat(4,1fr);gap:6px}
 .ibtn{font:inherit;border:0;border-radius:12px;padding:10px 4px;cursor:pointer;color:var(--on-solid);display:flex;flex-direction:column;align-items:center;gap:1px;min-width:0}
 .ibtn b{font-size:.98rem}
@@ -595,7 +596,7 @@ function renderDetail(app){
 
 const ISLEM = [['S','Satış','sattım','borc'],['L','Alış','aldım','alacak'],['T','Tahsilat','para aldım','alacak'],['O','Ödeme','para verdim','borc']];
 function islemBar(cariId){
-  const i = $('#barIn'); i.innerHTML=''; i.className='in in4';
+  const i = $('#barIn'); i.innerHTML=''; i.className='in in4'; sesDugme(true);
   ISLEM.forEach(([t,ad,alt,renk]) => {
     const x = document.createElement('button'); x.className = 'ibtn '+renk;
     x.innerHTML = `<b>${ad}</b><small>${alt}</small>`;
@@ -641,7 +642,170 @@ function cariSecSheet(t, q){
     $('#f-cancel').onclick = close;
   });
 }
+// ---------- sesle kayıt: "Ahmet'e 10 ton demir sattım tonu 5000 lira, 60 gün vade, KDV'li" → form dolu açılır, kullanıcı kontrol edip kaydeder
+const SAYI_SOZ = Object.assign(Object.create(null), {'sıfır':0,'bir':1,'iki':2,'üç':3,'dört':4,'beş':5,'altı':6,'yedi':7,'sekiz':8,'dokuz':9,'on':10,'yirmi':20,'otuz':30,'kırk':40,'elli':50,'altmış':60,'yetmiş':70,'seksen':80,'doksan':90});
+const BIRIM = /^(ton|kilo|kg|kilogram|gram|adet|tane|metre|mt|paket|koli|çuval|litre|lt|torba|palet|boy|parça|kasa|teneke|bidon|top|rulo|sandık|kamyon|tır)/;
+const BIRIM_FIYAT = /^(tanesi|tanesini|adedi|tonu|tonunu|kilosu|kilosunu|metresi|paketi|kolisi|çuvalı|litresi|torbası|paleti|boyu|kasası|birim|fiyatı|fiyat|fiyatından|tanesinden|tonundan|kilosundan)/;
+const SES_DUR = new Set(['ve','de','da','bir','tane','adet','lira','tl','liralık','gün','vade','vadeli','kdv','kdvli','kdv\'li','sattım','aldım','sattık','aldık','olarak','için','ile','toplam','fiyat','fiyatı','tanesi','tonu','kilosu','dan','den','ya','a','e']);
+function sesCoz(metin){
+  const ham = String(metin||'').replace(/[’`´]/g,"'").replace(/(\d)\s*%|%\s*(\d)/g,(m,a,b)=>a?a+' yüzde':'yüzde '+b);
+  const kucuk = ham.toLocaleLowerCase('tr');
+  const tok = kucuk.split(/\s+/).map(x => x.replace(/^[.,!?;:"()]+|[.,!?;:"()]+$/g,'')).filter(Boolean);
+  const kok = x => x.split("'")[0];
+  // sayılar: "20.000", "20 bin", "beş yüz", "1,5 milyon", "iki buçuk"
+  const sayilar = []; let i = 0;
+  while (i < tok.length) {
+    const k = kok(tok[i]);
+    const rakam = /^\d[\d.,]*$/.test(k) ? parseTL(k) : NaN;
+    if (!(rakam >= 0) && !(k in SAYI_SOZ)) { i++; continue; }
+    let top = 0, cur = 0, j = i, rakamVar = false;
+    while (j < tok.length) {
+      const w = kok(tok[j]); const r = /^\d[\d.,]*$/.test(w) ? parseTL(w) : NaN;
+      if (r >= 0) { if (rakamVar) break; cur += r; rakamVar = true; }
+      else if (w in SAYI_SOZ) { if (rakamVar && SAYI_SOZ[w] < 10) break; cur += SAYI_SOZ[w]; }
+      else if (w === 'yüz') cur = (cur||1)*100;
+      else if (w === 'bin') { top += (cur||1)*1000; cur = 0; rakamVar = false; }
+      else if (w === 'milyon') { top += (cur||1)*1e6; cur = 0; rakamVar = false; }
+      else if (w === 'buçuk') cur += 0.5;
+      else break;
+      j++; if (tok[j-1].includes("'")) break;
+    }
+    sayilar.push({v: top+cur, bas:i, son:j-1, once: tok[i-1]||'', once2: tok[i-2]||'', sonra: tok[j]||'', sonra2: tok[j+1]||''});
+    i = j;
+  }
+  const r = {metin: ham.trim(), tur:'', cariId:'', cariAd:'', kalemler:[], tutar:0, kdvOran:0, vadeGun:0, odeme:''};
+  // tür
+  if (/ödedim|ödedik|ödeme yaptım|ödeme yaptık|para verdim|para verdik|para gönderdim|havale yaptım|eft yaptım|yatırdım/.test(kucuk)) r.tur = 'O';
+  else if (/tahsil|ödedi|ödeme yaptı|ödeme aldım|ödeme geldi|para aldım|para aldık|para geldi|para verdi|para gönderdi|yatırdı|havale geldi|havale yaptı|eft geldi/.test(kucuk)) r.tur = 'T';
+  else if (/sattım|sattık|satış|sattı|satıldı|teslim ettim|mal verdim/.test(kucuk)) r.tur = 'S';
+  else if (/aldım|aldık|alış|satın|mal geldi|getirdi/.test(kucuk)) r.tur = 'L';
+  // vade, kdv, yüzde
+  const kullan = new Set();
+  for (const s of sayilar) {
+    if (/^gün/.test(s.sonra)) { r.vadeGun = Math.round(s.v); kullan.add(s); }
+    else if (/^ay(lık|\b|$)/.test(s.sonra) && /vade/.test(s.sonra+' '+s.sonra2)) { r.vadeGun = Math.round(s.v*30); kullan.add(s); }
+    else if (s.once === 'yüzde' || s.sonra === 'yüzde') { kullan.add(s); if (/kdv|katma/.test(s.sonra+' '+s.sonra2+' '+s.once2) || /kdv|katma/.test(kucuk)) r.kdvOran = s.v; }
+  }
+  if (!r.vadeGun && /vadesi bir ay|bir ay vade/.test(kucuk)) r.vadeGun = 30;
+  if (!r.kdvOran && /kdv|katma değer/.test(kucuk) && !/kdv\s*(yok|siz|hariç değil|dahil)|kdvsiz|kdv'siz/.test(kucuk)) r.kdvOran = 20;
+  if (/kdv\s*dahil|kdv'?siz|kdvsiz|kdv yok/.test(kucuk)) r.kdvOran = 0;
+  // ödeme şekli
+  if (/kredi kart|kartla|kart ile|\bkart\b|pos/.test(kucuk)) r.odeme = 'kart';
+  else if (/havale|eft|banka|iban|hesaba/.test(kucuk)) r.odeme = 'havale';
+  else if (/(^|\s)çek|senet/.test(kucuk)) r.odeme = 'cek';
+  else if (/nakit|elden|peşin/.test(kucuk)) r.odeme = 'nakit';
+  // cari: kayıtlı adlardan en uygun olanı; yoksa kesme işaretli ilk kelime (Ahmet'e, Mehmet'ten)
+  let enIyi = 0;
+  for (const c of S.cariler) {
+    const n = normAd(c.ad); if (!n) continue;
+    let puan = kucuk.includes(n) ? 100 + n.length : 0;
+    if (!puan) { const ilk = n.split(/\s+/)[0]; if (ilk.length >= 3 && tok.some(t => t.startsWith(ilk))) puan = ilk.length; }
+    if (puan > enIyi) { enIyi = puan; r.cariId = c.id; r.cariAd = c.ad; }
+  }
+  if (!r.cariId) {
+    const kes = ham.split(/\s+/).find(w => /^[^\d\s']{2,}'/.test(w) && !/^(kdv|tl|eft)'/i.test(w));
+    // konuşma yazıya dökülürken isimler büyük harfle gelir: "Mehmet 20 bin lira havale yaptı"
+    const buyuk = !kes && ham.split(/\s+/).map(w => w.replace(/[.,!?;:"()]/g,'')).find(w => /^[A-ZÇĞİÖŞÜ][a-zçğıöşü]{1,}$/.test(w) && !/^(Bugün|Dün|Yarın|Ben|Biz|Bu|Şu|O|Toplam|Satış|Alış|Tahsilat|Ödeme|Kdv|KDV|Vade|Nakit|Havale|Kart|Peşin)$/.test(w) && !(w.toLocaleLowerCase('tr') in SAYI_SOZ));
+    if (kes || buyuk) { const a = kes ? kes.split("'")[0] : buyuk; r.cariAd = a.charAt(0).toLocaleUpperCase('tr') + a.slice(1); }
+    else if (S.view === 'detail' && S.cariId) { const c = S.cariler.find(x => x.id === S.cariId); if (c) { r.cariId = c.id; r.cariAd = c.ad; } }
+  }
+  // tutarlar
+  const kalan = sayilar.filter(s => !kullan.has(s) && s.v > 0);
+  const miktarS = kalan.find(s => BIRIM.test(s.sonra));
+  let fiyatS = kalan.find(s => s !== miktarS && (BIRIM_FIYAT.test(s.once) || /^(lira|tl|₺)/.test(s.sonra) || /'[dt][ae]n$/.test(tok[s.son])));
+  if (!fiyatS) fiyatS = kalan.find(s => s !== miktarS);
+  const toplamMi = fiyatS && /toplam|hepsi|tamamı/.test(fiyatS.once + ' ' + fiyatS.once2);
+  const malMi = r.tur === 'S' || r.tur === 'L' || (!r.tur && (miktarS || S.urunler.some(u => kucuk.includes(normAd(u.ad)))));
+  if (!r.tur && malMi) r.tur = 'S';
+  // ürün: kayıtlı ürün adı, yoksa miktarın (ve biriminin) arkasındaki kelime
+  let urun = '';
+  for (const u of S.urunler) { const n = normAd(u.ad); if (n && kucuk.includes(n) && n.length > urun.length) urun = u.ad; }
+  if (!urun && (miktarS || kalan[0])) {
+    const s = miktarS || kalan[0]; let k = s.son + 1; if (miktarS && BIRIM.test(tok[k]||'')) k++;
+    const kel = [];
+    while (k < tok.length && kel.length < 3) { const w = kok(tok[k]); if (!w || SES_DUR.has(w) || /^\d/.test(w) || w in SAYI_SOZ || BIRIM_FIYAT.test(w) || /^(sat|al[dı]|ver|lira|tl|kdv|vade|gün|yüzde)/.test(w)) break; kel.push(w); if (tok[k].includes("'")) break; k++; }
+    if (kel.length) { urun = kel.join(' '); urun = urun.charAt(0).toLocaleUpperCase('tr') + urun.slice(1); }
+  }
+  if (malMi) {
+    let miktar = miktarS ? miktarS.v : (fiyatS && kalan.length >= 2 ? kalan.find(s => s !== fiyatS).v : 1);
+    let fiyat = fiyatS ? fiyatS.v : '';
+    if (fiyatS && toplamMi && miktar > 0) fiyat = Math.round(fiyatS.v / miktar * 10000) / 10000;
+    if (!fiyatS && !miktarS && kalan[0]) { miktar = 1; fiyat = kalan[0].v; }
+    r.kalemler = [{ad: urun, miktar: miktar ? sayi(miktar) : '', fiyat: fiyat === '' ? '' : fiyatYaz(fiyat)}];
+    r.tutar = (miktar > 0 && fiyat > 0) ? miktar * fiyat : 0;
+  } else {
+    r.tutar = kalan.length ? Math.max(...kalan.map(s => s.v)) : 0;
+  }
+  return r;
+}
+function sesSheet(){
+  if (yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', sesSheet);
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  let rec = null, turSecili = '', r = sesCoz('');
+  sheet(`
+    <h2>Sesle kayıt</h2>
+    ${SR ? `<button class="btn" id="ses-mic" style="width:100%">🎤 Konuşmak için dokunun</button>` : ''}
+    <div class="lbl" id="ses-durum" style="margin-top:6px">${SR ? 'Konuşunca yazı aşağıya gelir.' : 'Klavyedeki 🎤 (mikrofon) tuşuna basıp konuşun.'} Örnek: <i>“Ahmet'e 10 ton demir sattım, tonu 5000 lira, 60 gün vade, KDV'li”</i> · <i>“Mehmet 20 bin lira havale yaptı”</i></div>
+    <textarea id="ses-metin" rows="3" placeholder="Söylediğiniz burada yazılır; elle de düzeltebilirsiniz" style="width:100%;font:inherit;font-size:1rem;padding:10px;border-radius:12px;border:1px solid var(--line);background:var(--bg);color:var(--fg)"></textarea>
+    <div class="seg4" id="ses-tur" style="grid-template-columns:repeat(4,1fr)">${ISLEM.map(([t,ad])=>`<button type="button" data-t="${t}">${ad}</button>`).join('')}</div>
+    <label>Cari<input id="ses-cari" list="ses-cariler" placeholder="Cari adı" autocomplete="off"></label>
+    <datalist id="ses-cariler">${S.cariler.map(c=>`<option value="${esc(c.ad)}"></option>`).join('')}</datalist>
+    <div id="ses-ozet" class="lbl"></div>
+    <div class="err" id="f-err"></div>
+    <div class="actions"><button class="btn ghost" id="f-cancel">Vazgeç</button><button class="btn" id="f-save">Forma aktar ›</button></div>`, close => {
+    const ta = $('#ses-metin'), cariIn = $('#ses-cari');
+    let cariElle = false;
+    const turBoya = () => document.querySelectorAll('#ses-tur button').forEach(b => b.classList.toggle('on', b.dataset.t === (turSecili || r.tur)));
+    const ozet = () => {
+      const t = turSecili || r.tur, mal = t === 'S' || t === 'L';
+      const k = r.kalemler[0];
+      const satir = [];
+      if (mal && k) { satir.push(`Kalem: <b>${esc(k.ad || '(ürün adı yok)')}</b> · ${esc(k.miktar || '?')} × ${esc(k.fiyat || '?')} ₺`); if (r.kdvOran) satir.push(`KDV %${r.kdvOran} eklenecek`); if (r.vadeGun) satir.push(`Vade: ${r.vadeGun} gün`); }
+      else if (t) { satir.push(`Tutar: <b>${r.tutar ? tl(r.tutar) + ' ₺' : '?'}</b>`); if (r.odeme) satir.push(ODEME[r.odeme]); }
+      $('#ses-ozet').innerHTML = r.metin ? (satir.join('<br>') || 'Anlaşılamadı, yukarıdan düzeltin.') + '<br><small>Bir sonraki ekranda kontrol edip kaydedeceksiniz.</small>' : '';
+    };
+    const coz = () => { r = sesCoz(ta.value); if (!cariElle) cariIn.value = r.cariAd || ''; turBoya(); ozet(); };
+    ta.oninput = coz;
+    cariIn.oninput = () => { cariElle = true; };
+    document.querySelectorAll('#ses-tur button').forEach(b => b.onclick = () => { turSecili = b.dataset.t; turBoya(); ozet(); });
+    const dur = () => { if (rec) { try { rec.abort(); } catch(e){} rec = null; } };
+    if (SR) $('#ses-mic').onclick = () => {
+      if (rec) { try { rec.stop(); } catch(e){} return; }
+      try { rec = new SR(); } catch(e) { $('#ses-durum').textContent = 'Bu telefonda mikrofon açılamadı. Klavyedeki 🎤 tuşuna basıp konuşun.'; return; }
+      const once = ta.value.trim() ? ta.value.trim() + ' ' : '';
+      rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = false;
+      rec.onresult = e => { let s = ''; for (const x of e.results) s += x[0].transcript; ta.value = once + s; coz(); };
+      rec.onerror = e => { $('#ses-durum').textContent = (e.error === 'not-allowed' || e.error === 'service-not-allowed') ? 'Mikrofon izni yok. iPhone Ayarlar › Safari › Mikrofon › İzin Ver yapın ya da klavyedeki 🎤 tuşunu kullanın.' : e.error === 'no-speech' ? 'Ses duyulmadı, tekrar dokunup konuşun.' : 'Ses alınamadı. Klavyedeki 🎤 tuşuna basıp konuşabilirsiniz.'; };
+      rec.onend = () => { rec = null; const m = $('#ses-mic'); if (m) { m.textContent = '🎤 Konuşmak için dokunun'; m.classList.remove('borc'); } };
+      try { rec.start(); $('#ses-mic').textContent = '⏺ Dinliyorum… bitince dokunun'; $('#ses-mic').classList.add('borc'); }
+      catch(e) { rec = null; $('#ses-durum').textContent = 'Mikrofon başlatılamadı. Klavyedeki 🎤 tuşuna basıp konuşun.'; }
+    };
+    $('#f-cancel').onclick = () => { dur(); close(); };
+    $('#f-save').onclick = () => {
+      const t = turSecili || r.tur;
+      if (!t) { $('#f-err').textContent = 'Satış, Alış, Tahsilat veya Ödeme’den birini seçin.'; return; }
+      const ad = cariIn.value.trim();
+      if (!ad) { $('#f-err').textContent = 'Cari adını yazın.'; cariIn.focus(); return; }
+      dur();
+      const c = S.cariler.find(x => normAd(x.ad) === normAd(ad));
+      const mal = t === 'S' || t === 'L';
+      const on = {kdvOran: r.kdvOran, vadeGun: r.vadeGun, odeme: r.odeme};
+      if (mal) on.kalemler = r.kalemler.length ? r.kalemler : (r.tutar ? [{ad:'', miktar:'1', fiyat:fiyatYaz(r.tutar)}] : []);
+      else on.tutar = r.tutar;
+      hareketSheet(c ? c.id : null, null, t, c ? undefined : ad, on);
+    };
+    ta.focus();
+  });
+}
+function sesDugme(goster){
+  let d = $('#sesBtn');
+  if (!goster) { if (d) d.remove(); return; }
+  if (d) return;
+  d = document.createElement('button'); d.id = 'sesBtn'; d.className = 'ses-btn'; d.setAttribute('aria-label', 'Sesle kayıt'); d.textContent = '🎤';
+  d.onclick = sesSheet; $('#bar').appendChild(d);
+}
 function bar(btns){
+  sesDugme(false);
   const i = $('#barIn'); i.innerHTML=''; i.className='in';
   btns.forEach(([t,cls,fn]) => { const x=document.createElement('button'); x.className=cls; x.textContent=t; x.onclick=fn; i.appendChild(x); });
 }
@@ -694,15 +858,16 @@ function cariSheet(c){
   });
 }
 
-function hareketSheet(cariId, h, yeniTur, yeniCariAd){
-  if (!h && yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', () => hareketSheet(cariId, h, yeniTur, yeniCariAd));
+function hareketSheet(cariId, h, yeniTur, yeniCariAd, on){
+  if (!h && yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', () => hareketSheet(cariId, h, yeniTur, yeniCariAd, on));
+  on = (!h && on) || {};   // sesle kayıttan gelen ön bilgiler
   if (h && yetkim() !== 'tam') return sifreSheet('Bu telefon kayıtları değiştiremez ve silemez.', () => hareketSheet(cariId, h, yeniTur));
   // Eski türleri yeni karşılıklarına çevir
   let t = h ? ({B:'S', A:'T'}[h.tur] || h.tur) : yeniTur;
   const malMi = x => x==='S' || x==='L';
   const grup = malMi(t) ? 'mal' : 'para';
   let kalemler = h && h.kalemler && h.kalemler.length ? h.kalemler.map(k=>({...k}))
-               : (h && malMi(t) ? [{ad:h.aciklama||'', miktar:1, fiyat:h.tutar}] : [{ad:'', miktar:'', fiyat:''}]);
+               : (h && malMi(t) ? [{ad:h.aciklama||'', miktar:1, fiyat:h.tutar}] : on.kalemler && on.kalemler.length ? on.kalemler.map(k=>({...k})) : [{ad:'', miktar:'', fiyat:''}]);
   const segHtml = grup==='mal'
     ? `<button class="borc" data-t="S">Satış<br><small style="font-weight:500">siz sattınız</small></button><button class="alacak" data-t="L">Alış<br><small style="font-weight:500">siz aldınız</small></button>`
     : `<button class="alacak" data-t="T">Tahsilat<br><small style="font-weight:500">para aldınız</small></button><button class="borc" data-t="O">Ödeme<br><small style="font-weight:500">para verdiniz</small></button>`;
@@ -725,14 +890,15 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
       <div class="vade-chips" id="f-vgun">${[30,60,90,120].map(g=>`<button type="button" data-g="${g}">${g} gün</button>`).join('')}</div>
       <label>Not (isteğe bağlı)<input id="f-acik" value="${esc(h?.aciklama && h.kalemler ? h.aciklama : '')}" placeholder="örn. fatura no, teslim yeri" autocomplete="off"></label>`
     : `
-      <label>Tutar (₺)<input id="f-tutar" class="big" inputmode="decimal" placeholder="0,00" value="${h?tl(h.tutar):''}" autocomplete="off"></label>
+      <label>Tutar (₺)<input id="f-tutar" class="big" inputmode="decimal" placeholder="0,00" value="${h?tl(h.tutar):on.tutar>0?tl(on.tutar):''}" autocomplete="off"></label>
       <div><div class="lbl">Ödeme şekli</div><div class="seg4" id="f-odeme">${Object.entries(ODEME).map(([k,v])=>`<button type="button" data-v="${k}">${v}</button>`).join('')}</div></div>
       <label>Açıklama<input id="f-acik" value="${esc(h?.aciklama)}" placeholder="örn. dekont no, çek no" autocomplete="off"></label>`}
     <label>Tarih<input id="f-tarih" type="date" value="${h?h.tarih:today()}"></label>
     <div class="err" id="f-err"></div>
     <div class="actions"><button class="btn ghost" id="f-cancel">Vazgeç</button><button class="btn" id="f-save">Kaydet</button></div>
     ${h?`<div class="actions" id="delWrap"><button class="btn danger" id="f-del">Hareketi sil</button></div>`:''}`, close => {
-    let odeme = (h && h.odeme) || 'nakit';
+    let odeme = (h && h.odeme) || on.odeme || 'nakit';
+    if (on.aciklama && $('#f-acik')) $('#f-acik').value = on.aciklama;
     const odSec = () => document.querySelectorAll('#f-odeme button').forEach(b => b.classList.toggle('on', b.dataset.v===odeme));
     document.querySelectorAll('#f-odeme button').forEach(b => b.onclick = () => { odeme = b.dataset.v; odSec(); }); odSec();
     const seg = () => document.querySelectorAll('.seg button').forEach(b => b.classList.toggle('on', b.dataset.t===t));
@@ -743,7 +909,7 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
     }); seg();
 
     const satirTop = k => { const m = parseTL(k.miktar), f = parseTL(k.fiyat); return (m>0 && f>=0) ? m*f : 0; };
-    let kdvOran = (h && h.kdvOran > 0) ? h.kdvOran : 0;
+    let kdvOran = (h && h.kdvOran > 0) ? h.kdvOran : (on.kdvOran > 0 ? on.kdvOran : 0);
     const araTop = () => kalemler.reduce((s,k)=>s+satirTop(k),0);
     const guncelle = () => {
       document.querySelectorAll('.kalem').forEach((el,i) => { el.querySelector('.k-top').textContent = '= ' + tl(satirTop(kalemler[i])) + ' ₺'; });
@@ -787,7 +953,8 @@ function hareketSheet(cariId, h, yeniTur, yeniCariAd){
       const kdvSec = () => document.querySelectorAll('#f-kdv button').forEach(b => b.classList.toggle('on', +b.dataset.o===kdvOran));
       document.querySelectorAll('#f-kdv button').forEach(b => b.onclick = () => { kdvOran = +b.dataset.o; kdvSec(); guncelle(); }); kdvSec(); guncelle();
       // Vade tuşu: işlem tarihine gün ekler; seçili tuşa tekrar basınca vade kalkar
-      let vadeGun = (h && h.vade && h.tarih) ? gunFark(h.vade, h.tarih) : null;
+      let vadeGun = (h && h.vade && h.tarih) ? gunFark(h.vade, h.tarih) : (on.vadeGun > 0 ? on.vadeGun : null);
+      if (!h && vadeGun) $('#f-vade').value = gunEkle($('#f-tarih').value || today(), vadeGun);
       const vSec = () => document.querySelectorAll('#f-vgun button').forEach(b => b.classList.toggle('on', +b.dataset.g===vadeGun));
       document.querySelectorAll('#f-vgun button').forEach(b => b.onclick = () => {
         const g = +b.dataset.g; vadeGun = vadeGun===g ? null : g;
