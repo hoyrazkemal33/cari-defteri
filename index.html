@@ -788,8 +788,9 @@ function sesCoz(metin){
   }
   return r;
 }
-function sesSheet(){
-  if (yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', sesSheet);
+let SES_TANIYICI = null, SES_KULLANILDI = false;   // bu açılışta mikrofon bir kez çalıştı mı
+function sesSheet(oto = true){
+  if (yetkim() === 'bakis') return sifreSheet('Bu telefon sadece bakabilir, kayıt giremez.', () => sesSheet(oto));
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   let rec = null, turSecili = '', r = sesCoz('');
   sheet(`
@@ -836,23 +837,44 @@ function sesSheet(){
     cariIn.oninput = () => { cariElle = true; adayCiz(); cariNot(); };
     document.querySelectorAll('#ses-tur button').forEach(b => b.onclick = () => { turSecili = b.dataset.t; turBoya(); ozet(); });
     const dur = () => { if (rec) { try { rec.abort(); } catch(e){} rec = null; } };
+    // iPhone'da ana ekran uygulamasında mikrofon bazen sadece bir kez çalışıyor, ikincisinde sessizce takılıyor.
+    // Bu yüzden tek bir dinleyici tekrar kullanılır; yine takılırsa uygulama kendini yeniler ve ses ekranı hazır açılır.
+    const takildi = () => {
+      try { rec && rec.abort(); } catch(e){}
+      rec = null; SES_TANIYICI = null;
+      const son = +(sessionStorage.getItem('sesYenile') || 0);
+      if (Date.now() - son > 20000) {
+        sessionStorage.setItem('sesYenile', String(Date.now()));
+        $('#ses-durum').textContent = 'Mikrofon yenileniyor…';
+        location.hash = 'ses'; location.reload();
+      } else {
+        $('#ses-durum').textContent = 'Mikrofon açılamadı. Aşağıdaki kutuya dokunup klavyedeki 🎤 tuşuyla konuşun.';
+        ta.focus();
+      }
+    };
     const dinle = () => {
       if (rec) { try { rec.stop(); } catch(e){} return; }
-      try { rec = new SR(); } catch(e) { $('#ses-durum').textContent = 'Bu telefonda mikrofon açılamadı. Klavyedeki 🎤 tuşuna basıp konuşun.'; return; }
+      if (!SES_TANIYICI) { try { SES_TANIYICI = new SR(); } catch(e) { $('#ses-durum').textContent = 'Bu telefonda mikrofon açılamadı. Klavyedeki 🎤 tuşuna basıp konuşun.'; return; } }
+      const bu = rec = SES_TANIYICI;
       const once = ta.value.trim() ? ta.value.trim() + ' ' : '';
-      rec.lang = 'tr-TR'; rec.interimResults = true; rec.continuous = false;
-      rec.onresult = e => { let s = ''; for (const x of e.results) s += x[0].transcript; ta.value = once + s; coz(); };
-      rec.onerror = e => { $('#ses-durum').textContent = (e.error === 'not-allowed' || e.error === 'service-not-allowed') ? 'Mikrofon izni yok. iPhone Ayarlar › Safari › Mikrofon › İzin Ver yapın ya da klavyedeki 🎤 tuşunu kullanın.' : e.error === 'no-speech' ? 'Ses duyulmadı, tekrar dokunup konuşun.' : 'Ses alınamadı. Klavyedeki 🎤 tuşuna basıp konuşabilirsiniz.'; };
-      rec.onend = () => {
+      let basladi = false, sonucVar = false, hata = '';
+      bu.lang = 'tr-TR'; bu.interimResults = true; bu.continuous = false;
+      bu.onstart = bu.onaudiostart = () => { basladi = true; };
+      bu.onresult = e => { sonucVar = true; SES_KULLANILDI = true; let s = ''; for (const x of e.results) s += x[0].transcript; ta.value = once + s; coz(); };
+      bu.onerror = e => { hata = e.error || 'x'; $('#ses-durum').textContent = (e.error === 'not-allowed' || e.error === 'service-not-allowed') ? 'Mikrofon izni yok. iPhone Ayarlar › Safari › Mikrofon › İzin Ver yapın ya da klavyedeki 🎤 tuşunu kullanın.' : e.error === 'no-speech' ? 'Ses duyulmadı, tekrar dokunup konuşun.' : e.error === 'aborted' ? '' : 'Ses alınamadı. Tekrar dokunun ya da klavyedeki 🎤 tuşuyla konuşun.'; };
+      if (SES_KULLANILDI) setTimeout(() => { if (rec === bu && !basladi && !sonucVar && !hata) takildi(); }, 2500);   // hiç başlamadıysa takıldı
+      bu.onend = () => {
+        if (rec !== bu) return;
         rec = null; const m = $('#ses-mic'); if (!m) return;
+        if (SES_KULLANILDI && !sonucVar && !hata && !ta.value.trim()) return takildi();   // ses gelmeden, hata da vermeden bitti: takıldı
         m.textContent = '🎤 Konuşmak için dokunun'; m.classList.remove('borc');
         // Her şey anlaşıldıysa (kayıtlı cari, tür, tutar) ara ekranda durmadan kayıt formu açılır; orada Kaydet'e basılır
         const t = turSecili || r.tur, v = cariIn.value.trim();
         const kayitli = v && S.cariler.some(x => normAd(x.ad) === normAd(v));
         if (t && kayitli && r.tutar > 0 && !(r.adaylar||[]).length && !$('#ses-hatirla') && !cariElle) $('#f-save').click();
       };
-      try { rec.start(); $('#ses-mic').textContent = '⏺ Dinliyorum… konuşun (susunca kendisi durur)'; $('#ses-mic').classList.add('borc'); }
-      catch(e) { rec = null; $('#ses-durum').textContent = 'Mikrofon başlatılamadı. Klavyedeki 🎤 tuşuna basıp konuşun.'; }
+      try { bu.start(); $('#ses-mic').textContent = '⏺ Dinliyorum… konuşun (susunca kendisi durur)'; $('#ses-mic').classList.add('borc'); }
+      catch(e) { takildi(); }
     };
     if (SR) $('#ses-mic').onclick = dinle;
     $('#f-cancel').onclick = () => { dur(); close(); };
@@ -876,7 +898,9 @@ function sesSheet(){
       hareketSheet(c ? c.id : null, null, t, c ? undefined : ad, on);
     };
     // Tek dokunuş: 🎤 düğmesine basınca dinleme hemen başlar (mikrofon yoksa klavye açılır)
-    if (SR) dinle(); else ta.focus();
+    if (SR && oto) dinle();
+    else if (SR) $('#ses-durum').textContent = 'Mikrofon yenilendi. 🎤 düğmesine dokunup konuşun.';
+    else ta.focus();
   });
 }
 function sesDugme(goster){
@@ -884,7 +908,7 @@ function sesDugme(goster){
   if (!goster) { if (d) d.remove(); return; }
   if (d) return;
   d = document.createElement('button'); d.id = 'sesBtn'; d.className = 'ses-btn'; d.setAttribute('aria-label', 'Sesle kayıt'); d.textContent = '🎤';
-  d.onclick = sesSheet; $('#bar').appendChild(d);
+  d.onclick = () => sesSheet(); $('#bar').appendChild(d);
 }
 function bar(btns){
   sesDugme(false);
@@ -2305,6 +2329,8 @@ if (!S.urunler.length && S.hareketler.some(h=>h.kalemler&&h.kalemler.length)) {
 // Eski sürümlerden kalan test kayıtları (id test_) telefonda ve ortak defterde silinir
 if (testVarMi()) { testSil(); save(); }
 render();
+// mikrofon takıldığı için yenilendiyse ses ekranı hazır açılır (iPhone dinlemeyi başlatmak için bir dokunuş ister)
+if (location.hash === '#ses') { try { history.replaceState(null, '', location.pathname + location.search); } catch(e){} setTimeout(() => sesSheet(false), 200); }
 bulutBaglan();
 otoOrtakDefter();
 anahtarHazirla();
